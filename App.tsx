@@ -172,10 +172,6 @@ import {
   isYearFinalExamTerm,
   MeritRankEntry,
 } from './utils/meritRoll';
-import {
-  buildLocalSchoolContextSummary,
-  generateLocalSchoolAssistantReply,
-} from './utils/localSchoolAi';
 
 const { useState, createContext, useContext, useEffect, useRef, useMemo } = React;
 const { HashRouter: Router, Routes, Route, Link, useNavigate } = RouterDom;
@@ -6716,29 +6712,34 @@ const App: React.FC = () => {
     };
 
     try {
-      const res = await fetch('/api/ai-assistant', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: msg,
-          lang,
-          context: buildLocalSchoolContextSummary(localInput),
-        }),
-      });
-      const data = await res.json();
-      if (res.ok && typeof data?.reply === 'string' && data.reply.trim()) {
-        setChatMessages((p) => [...p, { role: 'model', text: data.reply.trim() }]);
-        return;
+      const { buildLocalSchoolContextSummary, generateLocalSchoolAssistantReply } = await import(
+        './utils/localSchoolAi'
+      );
+      try {
+        const res = await fetch('/api/ai-assistant', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: msg,
+            lang,
+            context: buildLocalSchoolContextSummary(localInput),
+          }),
+        });
+        const data = await res.json();
+        if (res.ok && typeof data?.reply === 'string' && data.reply.trim()) {
+          setChatMessages((p) => [...p, { role: 'model', text: data.reply.trim() }]);
+          return;
+        }
+        const localReply = generateLocalSchoolAssistantReply(localInput);
+        const apiNotice =
+          (res.status === 403 || res.status === 400 || res.status === 429) && typeof data?.error === 'string'
+            ? `⚠️ ${data.error}\n\n`
+            : '';
+        setChatMessages((p) => [...p, { role: 'model', text: `${apiNotice}${localReply}` }]);
+      } catch {
+        const localReply = generateLocalSchoolAssistantReply(localInput);
+        setChatMessages((p) => [...p, { role: 'model', text: localReply }]);
       }
-      const localReply = generateLocalSchoolAssistantReply(localInput);
-      const apiNotice =
-        (res.status === 403 || res.status === 400 || res.status === 429) && typeof data?.error === 'string'
-          ? `⚠️ ${data.error}\n\n`
-          : '';
-      setChatMessages((p) => [...p, { role: 'model', text: `${apiNotice}${localReply}` }]);
-    } catch {
-      const localReply = generateLocalSchoolAssistantReply(localInput);
-      setChatMessages((p) => [...p, { role: 'model', text: localReply }]);
     } finally {
       setIsTyping(false);
     }

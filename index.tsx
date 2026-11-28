@@ -29,7 +29,18 @@ const isInIframe = (() => {
 })();
 
 if (!import.meta.env.DEV && !isInIframe) {
-  registerSW({ immediate: true });
+  const startSw = () => {
+    try {
+      registerSW({ immediate: false });
+    } catch {
+      // Ignore SW registration failures on restrictive in-app browsers
+    }
+  };
+  if (document.readyState === 'complete') {
+    setTimeout(startSw, 1200);
+  } else {
+    window.addEventListener('load', () => setTimeout(startSw, 1200), { once: true });
+  }
 } else if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker
     .getRegistrations()

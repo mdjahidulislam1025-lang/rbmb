@@ -5,6 +5,7 @@ import {
   getFirestore,
   persistentLocalCache,
   persistentMultipleTabManager,
+  persistentSingleTabManager,
   memoryLocalCache,
   doc,
   getDocFromServer,
@@ -29,7 +30,22 @@ function createFirestoreClient() {
       );
     }
   } catch (err) {
-    console.warn('Persistent Firestore cache unavailable, falling back to memory cache:', err);
+    console.warn('Multi-tab Firestore cache unavailable, trying single-tab cache:', err);
+  }
+  try {
+    if (typeof indexedDB !== 'undefined') {
+      return initializeFirestore(
+        app,
+        {
+          localCache: persistentLocalCache({
+            tabManager: persistentSingleTabManager({ forceOwnership: false }),
+          }),
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    }
+  } catch (err) {
+    console.warn('Single-tab Firestore cache unavailable, falling back to memory cache:', err);
   }
   try {
     return initializeFirestore(

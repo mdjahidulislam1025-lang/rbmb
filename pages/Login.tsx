@@ -61,9 +61,15 @@ import {
   resolveAdmissionSchedule,
   sanitizeAdmissionScheduleConfig,
 } from '../utils/admissionSchedule';
-import { TeacherPortal } from '../components/TeacherPortal';
-import { StudentPortal } from '../components/StudentPortal';
-import { ParentPortal } from '../components/ParentPortal';
+const TeacherPortal = React.lazy(() =>
+  import('../components/TeacherPortal').then((m) => ({ default: m.TeacherPortal }))
+);
+const StudentPortal = React.lazy(() =>
+  import('../components/StudentPortal').then((m) => ({ default: m.StudentPortal }))
+);
+const ParentPortal = React.lazy(() =>
+  import('../components/ParentPortal').then((m) => ({ default: m.ParentPortal }))
+);
 import { FeeReceiptModal } from '../components/FeeReceiptModal';
 import { StudentIdAdmitCard, CardMode } from '../components/StudentIdAdmitCard';
 import { TeacherIdCardModal } from '../components/TeacherIdCardModal';
@@ -877,11 +883,19 @@ const Login: React.FC = () => {
     }
 
     if (user.role === 'student') {
-      return <StudentPortal />;
+      return (
+        <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-xs font-bold text-slate-500">{lang === 'bn' ? 'শিক্ষার্থী পোর্টাল লোড হচ্ছে...' : 'Loading Student Portal...'}</div>}>
+          <StudentPortal />
+        </React.Suspense>
+      );
     }
 
     if (user.role === 'teacher') {
-      return <TeacherPortal />;
+      return (
+        <React.Suspense fallback={<div className="min-h-[60vh] flex items-center justify-center text-xs font-bold text-slate-500">{lang === 'bn' ? 'শিক্ষক পোর্টাল লোড হচ্ছে...' : 'Loading Teacher Portal...'}</div>}>
+          <TeacherPortal />
+        </React.Suspense>
+      );
     }
 
     if (user.role === 'parent') {
@@ -920,7 +934,9 @@ const Login: React.FC = () => {
               </button>
             </div>
             <div className="p-6 md:p-8">
-              <ParentPortal />
+              <React.Suspense fallback={<div className="py-12 text-center text-xs font-bold text-slate-500">{lang === 'bn' ? 'অভিভাবক পোর্টাল লোড হচ্ছে...' : 'Loading Parent Portal...'}</div>}>
+                <ParentPortal />
+              </React.Suspense>
             </div>
           </div>
         </div>
@@ -1364,7 +1380,9 @@ const Login: React.FC = () => {
                     </h2>
                   </div>
                 </div>
-                <TeacherPortal embedded />
+                <React.Suspense fallback={<div className="py-12 text-center text-xs font-bold text-slate-500">{lang === 'bn' ? 'টিচার প্যানেল লোড হচ্ছে...' : 'Loading Teacher Workspace...'}</div>}>
+                  <TeacherPortal embedded />
+                </React.Suspense>
               </div>
             ) : dashboardView === 'main' ? (
               <div className="space-y-6">

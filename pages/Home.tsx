@@ -26,7 +26,7 @@ import {
 import { CAMPUS_BRAND, CAMPUS_TAGLINE, TRANSLATIONS } from '../constants';
 import { useApp } from '../App';
 import { heroCampusImg, headTeacherImg } from '../src/assets/media';
-import CampusMap from '../components/CampusMap';
+const CampusMap = React.lazy(() => import('../components/CampusMap'));
 
 const { Link } = RouterDom;
 
@@ -200,6 +200,9 @@ const Home: React.FC = () => {
             key={idx}
             src={slide.url || heroCampusImg}
             alt={lang === 'bn' ? slide.captionBn : slide.captionEn}
+            loading={idx === 0 ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={idx === 0 ? 'high' : 'low'}
             className={`absolute inset-0 w-full h-full object-cover transition-all duration-1000 ease-in-out ${
               idx === currentSlide ? 'opacity-100 scale-100 z-0' : 'opacity-0 scale-105 pointer-events-none'
             }`}
@@ -706,14 +709,22 @@ const Home: React.FC = () => {
             </Link>
           </div>
           <div className="md:col-span-2">
-            <CampusMap
-              schoolName={t(settings.name)}
-              address={t(settings.location)}
-              lat={settings.latitude}
-              lng={settings.longitude}
-              lang={lang}
-              heightClass="h-[320px]"
-            />
+            <React.Suspense
+              fallback={
+                <div className="h-[320px] w-full rounded-2xl bg-slate-800/60 border border-slate-700 flex items-center justify-center text-xs text-slate-300">
+                  {lang === 'bn' ? 'ম্যাপ লোড হচ্ছে...' : 'Loading campus map...'}
+                </div>
+              }
+            >
+              <CampusMap
+                schoolName={t(settings.name)}
+                address={t(settings.location)}
+                lat={settings.latitude}
+                lng={settings.longitude}
+                lang={lang}
+                heightClass="h-[320px]"
+              />
+            </React.Suspense>
           </div>
         </div>
       </section>

@@ -49,9 +49,28 @@ export default defineConfig(() => ({
         ],
       },
       workbox: {
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
+        globPatterns: ['index.html', 'manifest.webmanifest', 'favicon.ico', 'icon.svg', 'pwa-192x192.png', 'assets/index-*.css'],
+        globIgnores: ['**/*.jpg', '**/jspdf*', '**/html2canvas*', '**/Login*', '**/firebase*'],
         runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, request }) =>
+              sameOrigin && (request.destination === 'script' || request.destination === 'style' || request.destination === 'image'),
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'rbmb-runtime-assets',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 60 * 60 * 24 * 14,
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
             handler: 'CacheFirst',
