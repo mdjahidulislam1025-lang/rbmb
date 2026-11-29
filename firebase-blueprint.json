@@ -118,6 +118,8 @@
         "teacherCode": { "type": "string", "maxLength": 40 },
         "phone": { "type": "string", "maxLength": 40 },
         "bloodGroup": { "type": "string", "maxLength": 16 },
+        "department": { "type": "string", "maxLength": 100 },
+        "monthlySalary": { "type": "number" },
         "assignedClass": { "type": "string", "maxLength": 16 },
         "teachingClasses": { "type": "array" },
         "teachingSubjects": { "type": "array" },
@@ -198,6 +200,8 @@
         "address": { "type": "string", "minLength": 2, "maxLength": 400 },
         "prevSchool": { "type": "string", "maxLength": 200 },
         "bloodGroup": { "type": "string", "maxLength": 16 },
+        "documentVerified": { "type": "boolean" },
+        "verifiedBy": { "type": "string", "maxLength": 150 },
         "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
         "submittedDate": { "type": "string", "maxLength": 40 },
         "ownerUid": { "type": "string", "maxLength": 128 },
@@ -229,7 +233,9 @@
         "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "name": { "type": "string", "minLength": 1, "maxLength": 150 },
         "email": { "type": "string", "format": "email", "maxLength": 150 },
-        "role": { "type": "string", "enum": ["student", "teacher", "parent", "admin"] },
+        "role": { "type": "string", "enum": ["student", "teacher", "parent", "admin", "headmaster", "accountant"] },
+        "accountStatus": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "department": { "type": "string", "maxLength": 100 },
         "photo": { "type": "string", "maxLength": 600000 },
         "phone": { "type": "string", "maxLength": 40 },
         "designation": { "type": "string", "maxLength": 150 },
@@ -287,6 +293,8 @@
         "admitCardApproved": { "type": "boolean" },
         "admitCardTerm": { "type": "string", "maxLength": 100 },
         "admitCardApprovedAt": { "type": "string", "maxLength": 40 },
+        "documentApproved": { "type": "boolean" },
+        "certificateAuthorized": { "type": "boolean" },
         "studentUid": { "type": "string", "maxLength": 128 },
         "allowedUids": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -369,6 +377,9 @@
         "obtainedMarks": { "type": "number" },
         "grade": { "type": "string", "maxLength": 8 },
         "enteredBy": { "type": "string", "maxLength": 150 },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 150 },
+        "approvedAt": { "type": "string", "maxLength": 40 },
         "allowedUids": { "type": "array" },
         "isPublished": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
@@ -433,6 +444,9 @@
         "date": { "type": "string", "maxLength": 32 },
         "time": { "type": "string", "maxLength": 64 },
         "room": { "type": "string", "maxLength": 64 },
+        "approvalStatus": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "approvedBy": { "type": "string", "maxLength": 150 },
+        "approvedAt": { "type": "string", "maxLength": 40 },
         "isPublic": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -614,7 +628,7 @@
         "actorUid": { "type": "string", "maxLength": 128 },
         "actorName": { "type": "string", "maxLength": 150 },
         "actorEmail": { "type": "string", "maxLength": 150 },
-        "actorRole": { "type": "string", "enum": ["student", "teacher", "parent", "admin"] },
+        "actorRole": { "type": "string", "enum": ["student", "teacher", "parent", "admin", "headmaster", "accountant"] },
         "action": { "type": "string", "maxLength": 64 },
         "targetCollection": { "type": "string", "maxLength": 64 },
         "targetId": { "type": "string", "maxLength": 128 },
@@ -638,10 +652,15 @@
         "category": { "type": "string", "enum": ["Tuition", "Exam", "Admission", "Library", "Lab", "Sports", "Other"] },
         "billingMonth": { "type": "string", "maxLength": 64 },
         "amount": { "type": "number" },
+        "discountAmount": { "type": "number" },
+        "discountReason": { "type": "string", "maxLength": 200 },
         "paidAmount": { "type": "number" },
         "dueDate": { "type": "string", "maxLength": 32 },
         "status": { "type": "string", "enum": ["pending", "partial", "paid", "waived"] },
         "paymentMethod": { "type": "string", "enum": ["Cash", "bKash", "Nagad", "Bank", "Online"] },
+        "transactionRef": { "type": "string", "maxLength": 100 },
+        "verificationStatus": { "type": "string", "enum": ["pending", "verified", "rejected"] },
+        "verifiedBy": { "type": "string", "maxLength": 150 },
         "receiptNo": { "type": "string", "maxLength": 64 },
         "paidDate": { "type": "string", "maxLength": 32 },
         "recordedBy": { "type": "string", "maxLength": 150 },
@@ -653,13 +672,13 @@
     },
     "PortalNotification": {
       "title": "PortalNotification",
-      "description": "Targeted role and class portal announcements sent by teachers or admins.",
+      "description": "Targeted role and class portal announcements sent by teachers, headmaster, accountant, or admins.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
         "title": { "type": "string", "maxLength": 250 },
         "message": { "type": "string", "maxLength": 2000 },
-        "targetRole": { "type": "string", "enum": ["all", "student", "parent", "teacher"] },
+        "targetRole": { "type": "string", "enum": ["all", "student", "parent", "teacher", "headmaster", "accountant"] },
         "classId": { "type": "string", "enum": ["all", "6", "7", "8", "9", "10"] },
         "priority": { "type": "string", "enum": ["normal", "urgent"] },
         "senderName": { "type": "string", "maxLength": 150 },
@@ -670,7 +689,7 @@
     },
     "ClassRoutine": {
       "title": "ClassRoutine",
-      "description": "Weekly class timetable per class managed by teachers and admins.",
+      "description": "Weekly class timetable per class managed by teachers, headmaster, and admins.",
       "type": "object",
       "properties": {
         "classId": { "type": "string", "enum": ["6", "7", "8", "9", "10"] },
@@ -681,6 +700,203 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["classId", "className", "schedule", "isPublic", "createdAt", "updatedAt"]
+    },
+    "AcademicSession": {
+      "title": "AcademicSession",
+      "description": "School academic year and session lifecycle configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "isCurrent": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["active", "archived", "upcoming"] },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "startDate", "endDate", "isCurrent", "status", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Non-teaching staff profile and salary registry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "staffCode": { "type": "string", "maxLength": 40 },
+        "name": { "$ref": "#/entities/LocalizedString" },
+        "roleTitle": { "$ref": "#/entities/LocalizedString" },
+        "department": { "type": "string", "maxLength": 100 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 150 },
+        "bloodGroup": { "type": "string", "maxLength": 16 },
+        "monthlySalary": { "type": "number" },
+        "joinDate": { "type": "string", "maxLength": 32 },
+        "cardIssueDate": { "type": "string", "maxLength": 32 },
+        "cardValidUpto": { "type": "string", "maxLength": 32 },
+        "photo": { "type": "string", "maxLength": 600000 },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "staffCode", "name", "roleTitle", "department", "phone", "monthlySalary", "joinDate", "status", "createdAt", "updatedAt"]
+    },
+    "TeacherAttendanceRecord": {
+      "title": "TeacherAttendanceRecord",
+      "description": "Daily faculty and staff attendance tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "date": { "type": "string", "maxLength": 32 },
+        "personId": { "type": "string", "maxLength": 128 },
+        "personName": { "type": "string", "maxLength": 150 },
+        "personType": { "type": "string", "enum": ["teacher", "staff"] },
+        "designation": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["present", "absent", "late", "leave"] },
+        "checkInTime": { "type": "string", "maxLength": 32 },
+        "remarks": { "type": "string", "maxLength": 300 },
+        "recordedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "date", "personId", "personName", "personType", "status", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "DisciplinaryRecord": {
+      "title": "DisciplinaryRecord",
+      "description": "Student conduct and disciplinary review log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "enum": ["6", "7", "8", "9", "10"] },
+        "roll": { "type": "string", "maxLength": 20 },
+        "incidentDate": { "type": "string", "maxLength": 32 },
+        "category": { "type": "string", "enum": ["Conduct", "Attendance", "Academic", "DressCode", "Other"] },
+        "severity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "description": { "type": "string", "maxLength": 1500 },
+        "actionTaken": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["open", "reviewed", "resolved"] },
+        "reportedBy": { "type": "string", "maxLength": 150 },
+        "reviewedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "studentName", "classId", "roll", "incidentDate", "category", "severity", "description", "status", "reportedBy", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "School operational expense ledger.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Utilities", "Maintenance", "Supplies", "Events", "Transport", "Equipment", "Other"] },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string", "maxLength": 32 },
+        "vendor": { "type": "string", "maxLength": 150 },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "bKash", "Nagad", "Bank", "Online"] },
+        "voucherNo": { "type": "string", "maxLength": 64 },
+        "approvedBy": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "recordedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "category", "amount", "expenseDate", "paymentMethod", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "SalaryRecord": {
+      "title": "SalaryRecord",
+      "description": "Monthly teacher and staff payroll disbursement records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "staffId": { "type": "string", "maxLength": 128 },
+        "staffName": { "type": "string", "maxLength": 150 },
+        "staffRole": { "type": "string", "enum": ["teacher", "staff"] },
+        "designation": { "type": "string", "maxLength": 150 },
+        "billingMonth": { "type": "string", "maxLength": 64 },
+        "baseSalary": { "type": "number" },
+        "bonus": { "type": "number" },
+        "deduction": { "type": "number" },
+        "netPaid": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "paid"] },
+        "paymentMethod": { "type": "string", "enum": ["Cash", "bKash", "Nagad", "Bank", "Online"] },
+        "paidDate": { "type": "string", "maxLength": 32 },
+        "voucherNo": { "type": "string", "maxLength": 64 },
+        "recordedBy": { "type": "string", "maxLength": 150 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "staffId", "staffName", "staffRole", "designation", "billingMonth", "baseSalary", "netPaid", "status", "recordedBy", "createdAt", "updatedAt"]
+    },
+    "FeeStructureItem": {
+      "title": "FeeStructureItem",
+      "description": "Class-wise fee templates for tuition, exam, admission, and campus charges.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "classId": { "type": "string", "enum": ["all", "6", "7", "8", "9", "10"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "category": { "type": "string", "enum": ["Tuition", "Exam", "Admission", "Library", "Lab", "Sports", "Other"] },
+        "amount": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["Monthly", "One-Time", "Term"] },
+        "isActive": { "type": "boolean" },
+        "isPublic": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "classId", "title", "category", "amount", "frequency", "isActive", "createdAt", "updatedAt"]
+    },
+    "CertificateRecord": {
+      "title": "CertificateRecord",
+      "description": "Authorized student certificates isolated by allowedUids.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "certificateNo": { "type": "string", "maxLength": 64 },
+        "type": { "type": "string", "enum": ["Transfer", "Character", "Testimonial", "Bonafide"] },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "enum": ["6", "7", "8", "9", "10"] },
+        "roll": { "type": "string", "maxLength": 20 },
+        "registrationNo": { "type": "string", "maxLength": 64 },
+        "session": { "type": "string", "maxLength": 16 },
+        "issueDate": { "type": "string", "maxLength": 32 },
+        "authorizedBy": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["pending", "issued", "revoked"] },
+        "remarks": { "type": "string", "maxLength": 500 },
+        "allowedUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "certificateNo", "type", "studentId", "studentName", "classId", "roll", "registrationNo", "session", "issueDate", "authorizedBy", "status", "createdAt", "updatedAt"]
+    },
+    "MeetingRequest": {
+      "title": "MeetingRequest",
+      "description": "Guardian-to-teacher/headmaster appointment requests.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "maxLength": 150 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 150 },
+        "classId": { "type": "string", "enum": ["6", "7", "8", "9", "10"] },
+        "roll": { "type": "string", "maxLength": 20 },
+        "teacherId": { "type": "string", "maxLength": 128 },
+        "teacherName": { "type": "string", "maxLength": 150 },
+        "preferredDate": { "type": "string", "maxLength": 32 },
+        "preferredTime": { "type": "string", "maxLength": 64 },
+        "topic": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["pending", "approved", "completed", "declined"] },
+        "replyNote": { "type": "string", "maxLength": 500 },
+        "createdDate": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parentName", "studentName", "classId", "roll", "teacherName", "preferredDate", "preferredTime", "topic", "status", "createdDate", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -811,6 +1027,42 @@
     "/classRoutines/{classId}": {
       "schema": { "$ref": "#/entities/ClassRoutine" },
       "description": "Editable weekly class schedules per class."
+    },
+    "/academic_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AcademicSession" },
+      "description": "Academic sessions and term lifecycles."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Non-teaching staff profiles."
+    },
+    "/teacher_attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/TeacherAttendanceRecord" },
+      "description": "Daily faculty and staff attendance records."
+    },
+    "/disciplinary_records/{recordId}": {
+      "schema": { "$ref": "#/entities/DisciplinaryRecord" },
+      "description": "Student conduct and disciplinary incident records."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "School operational expense ledger."
+    },
+    "/salaries/{salaryId}": {
+      "schema": { "$ref": "#/entities/SalaryRecord" },
+      "description": "Monthly teacher and staff salary records."
+    },
+    "/fee_structures/{structureId}": {
+      "schema": { "$ref": "#/entities/FeeStructureItem" },
+      "description": "Standardized fee schedules per class."
+    },
+    "/certificates/{certId}": {
+      "schema": { "$ref": "#/entities/CertificateRecord" },
+      "description": "Authorized student certificates isolated by allowedUids."
+    },
+    "/meeting_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/MeetingRequest" },
+      "description": "Parent-teacher/headmaster meeting appointment requests."
     }
   }
 }

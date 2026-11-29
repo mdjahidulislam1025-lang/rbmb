@@ -120,6 +120,8 @@ const Navbar: React.FC = () => {
     { name: t(TRANSLATIONS.nav.studentLogin), path: '/login/student' },
     { name: t(TRANSLATIONS.nav.parentLogin), path: '/login/parent' },
     { name: t(TRANSLATIONS.nav.teacherLogin), path: '/login/teacher' },
+    { name: lang === 'bn' ? 'প্রধান শিক্ষক পোর্টাল' : 'Headmaster Portal', path: '/login/headmaster' },
+    { name: lang === 'bn' ? 'হিসাবরক্ষক পোর্টাল' : 'Accountant Portal', path: '/login/accountant' },
     { name: t(TRANSLATIONS.nav.alumni), path: '/alumni' },
   ];
 
@@ -160,20 +162,33 @@ const Navbar: React.FC = () => {
     }, 1200);
   };
 
+  const getDashboardPath = () => {
+    if (!user) return '/login/student';
+    if (user.role === 'admin') return '/dashboard/super-admin';
+    if (user.role === 'headmaster') return '/dashboard/headmaster';
+    if (user.role === 'accountant') return '/dashboard/accountant';
+    if (user.role === 'teacher') return '/dashboard/teacher';
+    if (user.role === 'parent') return '/dashboard/guardian';
+    return '/dashboard/student';
+  };
+
   const getRoleLabel = () => {
     if (!user) return t(TRANSLATIONS.nav.login);
     if (user.role === 'student') return lang === 'bn' ? 'শিক্ষার্থী' : 'Student';
     if (user.role === 'teacher') return lang === 'bn' ? 'শিক্ষক' : 'Teacher';
-    if (user.role === 'parent') return lang === 'bn' ? 'অভিভাবক' : 'Parent';
-    if (user.role === 'admin') return lang === 'bn' ? 'অ্যাডমিন' : 'Admin';
+    if (user.role === 'parent') return lang === 'bn' ? 'অভিভাবক' : 'Guardian';
+    if (user.role === 'headmaster') return lang === 'bn' ? 'প্রধান শিক্ষক' : 'Headmaster';
+    if (user.role === 'accountant') return lang === 'bn' ? 'হিসাবরক্ষক' : 'Accountant';
+    if (user.role === 'admin') return lang === 'bn' ? 'সুপার অ্যাডমিন' : 'Super Admin';
     return t(TRANSLATIONS.nav.login);
   };
 
   const getRoleIcon = (className?: string) => {
     if (!user) return null;
     if (user.role === 'student') return <User className={className} />;
-    if (user.role === 'teacher') return <ShieldCheck className={className} />;
+    if (user.role === 'teacher' || user.role === 'headmaster') return <ShieldCheck className={className} />;
     if (user.role === 'parent') return <Users className={className} />;
+    if (user.role === 'accountant') return <ClipboardCheck className={className} />;
     if (user.role === 'admin') return <ShieldAlert className={className} />;
     return null;
   };
@@ -401,7 +416,7 @@ const Navbar: React.FC = () => {
                       </div>
                       <div className="px-2 space-y-1 pt-1">
                         <Link
-                          to="/dashboard"
+                          to={getDashboardPath()}
                           onClick={() => setIsLoginOpen(false)}
                           className="flex items-center gap-3 px-3.5 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-emerald-50 dark:hover:bg-slate-800 rounded-xl"
                         >
@@ -435,9 +450,9 @@ const Navbar: React.FC = () => {
                       <Link
                         to="/login/student"
                         onClick={() => setIsLoginOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
+                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-blue-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
                       >
-                        <span className="p-2 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-300">
+                        <span className="p-1.5 rounded-lg bg-blue-100 dark:bg-blue-950 text-blue-600 dark:text-blue-300">
                           <User className="w-4 h-4" />
                         </span>
                         <div>
@@ -448,27 +463,53 @@ const Navbar: React.FC = () => {
                       <Link
                         to="/login/parent"
                         onClick={() => setIsLoginOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-amber-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
+                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-amber-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
                       >
-                        <span className="p-2 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-300">
+                        <span className="p-1.5 rounded-lg bg-amber-100 dark:bg-amber-950 text-amber-600 dark:text-amber-300">
                           <Users className="w-4 h-4" />
                         </span>
                         <div>
                           <div>{t(TRANSLATIONS.nav.parentLogin)}</div>
-                          <div className="text-[10px] font-normal text-slate-400">Child Progress & Notices</div>
+                          <div className="text-[10px] font-normal text-slate-400">Child Progress & Fees</div>
                         </div>
                       </Link>
                       <Link
                         to="/login/teacher"
                         onClick={() => setIsLoginOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-purple-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
+                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-purple-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
                       >
-                        <span className="p-2 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300">
+                        <span className="p-1.5 rounded-lg bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-300">
                           <ShieldCheck className="w-4 h-4" />
                         </span>
                         <div>
                           <div>{t(TRANSLATIONS.nav.teacherLogin)}</div>
                           <div className="text-[10px] font-normal text-slate-400">Attendance, Marks & Leave</div>
+                        </div>
+                      </Link>
+                      <Link
+                        to="/login/headmaster"
+                        onClick={() => setIsLoginOpen(false)}
+                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <span className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                          <GraduationCap className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <div>{lang === 'bn' ? 'প্রধান শিক্ষক পোর্টাল' : 'Headmaster Portal'}</div>
+                          <div className="text-[10px] font-normal text-slate-400">Approvals, Academics & Discipline</div>
+                        </div>
+                      </Link>
+                      <Link
+                        to="/login/accountant"
+                        onClick={() => setIsLoginOpen(false)}
+                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-orange-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        <span className="p-1.5 rounded-lg bg-orange-100 dark:bg-orange-950 text-orange-600 dark:text-orange-300">
+                          <ClipboardCheck className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <div>{lang === 'bn' ? 'হিসাবরক্ষক পোর্টাল' : 'Accountant Portal'}</div>
+                          <div className="text-[10px] font-normal text-slate-400">Fees, Payroll & Expenses</div>
                         </div>
                       </Link>
                     </div>
@@ -597,7 +638,7 @@ const Navbar: React.FC = () => {
               {user ? (
                 <div className="flex gap-2">
                   <Link
-                    to="/dashboard"
+                    to={getDashboardPath()}
                     onClick={() => setIsOpen(false)}
                     className="flex-1 text-center py-3 rounded-lg text-xs font-bold text-white bg-emerald-700"
                   >
@@ -611,11 +652,11 @@ const Navbar: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-3 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                   <Link
                     to="/login/student"
                     onClick={() => setIsOpen(false)}
-                    className="text-center py-2.5 rounded-lg text-xs font-bold bg-emerald-700 text-white"
+                    className="text-center py-2.5 rounded-lg text-xs font-bold bg-[#0066FF] text-white"
                   >
                     {t(TRANSLATIONS.nav.studentLogin)}
                   </Link>
@@ -632,6 +673,20 @@ const Navbar: React.FC = () => {
                     className="text-center py-2.5 rounded-lg text-xs font-bold bg-purple-700 text-white"
                   >
                     {t(TRANSLATIONS.nav.teacherLogin)}
+                  </Link>
+                  <Link
+                    to="/login/headmaster"
+                    onClick={() => setIsOpen(false)}
+                    className="text-center py-2.5 rounded-lg text-xs font-bold bg-emerald-700 text-white"
+                  >
+                    {lang === 'bn' ? 'প্রধান শিক্ষক' : 'Headmaster'}
+                  </Link>
+                  <Link
+                    to="/login/accountant"
+                    onClick={() => setIsOpen(false)}
+                    className="text-center py-2.5 rounded-lg text-xs font-bold bg-slate-800 text-white col-span-2 sm:col-span-1"
+                  >
+                    {lang === 'bn' ? 'হিসাবরক্ষক' : 'Accountant'}
                   </Link>
                 </div>
               )}

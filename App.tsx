@@ -19,6 +19,24 @@ const Contact = React.lazy(() => import('./pages/Contact'));
 const AcademicCalendar = React.lazy(() => import('./pages/AcademicCalendar'));
 const OnlineExam = React.lazy(() => import('./pages/OnlineExam'));
 const Alumni = React.lazy(() => import('./pages/Alumni'));
+const SuperAdminDashboard = React.lazy(() =>
+  import('./components/erp/SuperAdminDashboard').then((m) => ({ default: m.SuperAdminDashboard }))
+);
+const HeadmasterPortal = React.lazy(() =>
+  import('./components/erp/HeadmasterPortal').then((m) => ({ default: m.HeadmasterPortal }))
+);
+const AccountantPortal = React.lazy(() =>
+  import('./components/erp/AccountantPortal').then((m) => ({ default: m.AccountantPortal }))
+);
+const TeacherPortalPage = React.lazy(() =>
+  import('./components/TeacherPortal').then((m) => ({ default: m.TeacherPortal }))
+);
+const StudentPortalPage = React.lazy(() =>
+  import('./components/StudentPortal').then((m) => ({ default: m.StudentPortal }))
+);
+const ParentPortalPage = React.lazy(() =>
+  import('./components/ParentPortal').then((m) => ({ default: m.ParentPortal }))
+);
 import {
   X,
   Send,
@@ -94,6 +112,19 @@ import {
   FeeRecord,
   PaymentMethod,
   PortalNotification,
+  AccountStatus,
+  ApprovalStatus,
+  AcademicSession,
+  StaffMember,
+  TeacherAttendanceRecord,
+  DisciplinaryRecord,
+  ExpenseCategory,
+  ExpenseRecord,
+  SalaryRecord,
+  FeeStructureItem,
+  CertificateType,
+  CertificateRecord,
+  MeetingRequest,
 } from './types';
 import { sanitizeAdmissionScheduleConfig } from './utils/admissionSchedule';
 import { OfflineIndicator } from './components/OfflineIndicator';
@@ -185,6 +216,8 @@ export interface AuthUser {
   email?: string;
   password?: string;
   passwordHash?: string;
+  accountStatus?: AccountStatus;
+  department?: string;
   photo?: string;
   phone?: string;
   designation?: string;
@@ -246,16 +279,19 @@ const DEFAULT_DEMO_PASSWORDS: Record<string, string> = {
   teacher01: '123456',
   student01: '123456',
   parent01: '123456',
+  accountant01: '123456',
 };
 
 const SEEDED_USER_TEMPLATES: Omit<AuthUser, 'passwordHash'>[] = [
   {
     userId: 'headteacher',
     name: 'মোঃ আব্দুল করিম',
-    role: 'teacher',
+    role: 'headmaster',
+    accountStatus: 'active',
+    department: 'Administration',
     email: 'headteacher@rbhs.edu',
     phone: '+880 1711-000001',
-    designation: 'প্রধান শিক্ষক',
+    designation: 'প্রধান শিক্ষক (Headmaster)',
     subject: 'ইংরেজি ও প্রশাসন',
     qualification: 'এম.এ, বি.এড (ঢাকা বিশ্ববিদ্যালয়)',
   },
@@ -263,6 +299,8 @@ const SEEDED_USER_TEMPLATES: Omit<AuthUser, 'passwordHash'>[] = [
     userId: 'teacher01',
     name: 'মোসাঃ ফাতেমা বেগম',
     role: 'teacher',
+    accountStatus: 'active',
+    department: 'Science',
     email: 'teacher01@rbhs.edu',
     phone: '01711-000102',
     designation: 'সিনিয়র সহকারী শিক্ষক',
@@ -272,9 +310,20 @@ const SEEDED_USER_TEMPLATES: Omit<AuthUser, 'passwordHash'>[] = [
     teachingSubjects: ['Science', 'Mathematics', 'General Math'],
   },
   {
+    userId: 'accountant01',
+    name: 'মোঃ রফিকুল ইসলাম (হিসাবরক্ষক)',
+    role: 'accountant',
+    accountStatus: 'active',
+    department: 'Accounts & Finance',
+    email: 'accountant01@rbhs.edu',
+    phone: '01711-000105',
+    designation: 'হিসাবরক্ষক / Accountant',
+  },
+  {
     userId: 'student01',
     name: 'আরিয়ান করিম (Aryan Karim)',
     role: 'student',
+    accountStatus: 'active',
     email: 'student01@rbhs.edu',
     phone: '01712-667788',
     registrationNo: '20260901',
@@ -290,6 +339,7 @@ const SEEDED_USER_TEMPLATES: Omit<AuthUser, 'passwordHash'>[] = [
     userId: 'parent01',
     name: 'মোঃ করিম উদ্দিন (অভিভাবক)',
     role: 'parent',
+    accountStatus: 'active',
     email: 'parent01@rbhs.edu',
     phone: '01712-667788',
     relationship: 'Father',
@@ -353,14 +403,32 @@ interface AppContextType {
   user: AuthUser | null;
   firebaseUser: FirebaseUser | null;
   isCloudAdmin: boolean;
+  isCloudHeadmaster: boolean;
+  isCloudAccountant: boolean;
   isCloudTeacher: boolean;
   cloudUsers: CloudUserProfile[];
   updateCloudUserRole: (
     uid: string,
     role: BaseUserRole,
     assignedClass?: string,
-    designation?: string
+    designation?: string,
+    accountStatus?: AccountStatus,
+    department?: string
   ) => Promise<void>;
+  updateCloudUserStatus: (uid: string, accountStatus: AccountStatus) => Promise<void>;
+  manageLocalUserAccount: (payload: {
+    mode: 'create' | 'edit';
+    userId: string;
+    name: string;
+    role: BaseUserRole;
+    email?: string;
+    phone?: string;
+    designation?: string;
+    department?: string;
+    assignedClass?: string;
+    accountStatus?: AccountStatus;
+    password?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   signInWithGoogle: () => Promise<{ ok: boolean; error?: string; code?: string; isAdmin?: boolean }>;
   signInWithEmail: (email: string, password: string) => Promise<{ ok: boolean; error?: string; needsVerification?: boolean }>;
   registerWithEmail: (payload: {
@@ -452,7 +520,7 @@ interface AppContextType {
   deleteHoliday: (id: string) => void;
   admissions: AdmissionApplication[];
   addAdmission: (app: AdmissionApplication) => Promise<void>;
-  updateAdmissionStatus: (appId: string, status: 'pending' | 'approved' | 'rejected') => Promise<void>;
+  updateAdmissionStatus: (appId: string, status: 'pending' | 'approved' | 'rejected', documentVerified?: boolean) => Promise<void>;
   deleteAdmission: (appId: string) => Promise<void>;
   lookupAdmissionStatus: (appId: string, mobileLast4?: string) => Promise<AdmissionStatusProjection | null>;
   contactMessages: ContactMessage[];
@@ -526,9 +594,63 @@ interface AppContextType {
     amount: number;
     dueDate: string;
   }) => number;
-  updateFeePayment: (id: string, paidAmount: number, paymentMethod: PaymentMethod, receiptNo?: string) => Promise<void>;
+  updateFeePayment: (
+    id: string,
+    paidAmount: number,
+    paymentMethod: PaymentMethod,
+    receiptNo?: string,
+    opts?: {
+      discountAmount?: number;
+      discountReason?: string;
+      transactionRef?: string;
+      verificationStatus?: 'pending' | 'verified' | 'rejected';
+    }
+  ) => Promise<void>;
+  verifyFeePayment: (id: string, status: 'verified' | 'rejected') => Promise<void>;
   markFeeWaived: (id: string) => Promise<void>;
   deleteFeeRecord: (id: string) => void;
+  approveExamMarksBatch: (classId: string, examTerm: string, status: ApprovalStatus) => Promise<void>;
+  approveExamRoutinesBatch: (ids: string[], status: ApprovalStatus) => Promise<void>;
+  toggleAdmitCardApproval: (studentIds: string[], approved: boolean, term: string) => void;
+  academicSessions: AcademicSession[];
+  saveAcademicSession: (session: AcademicSession) => Promise<void>;
+  setCurrentAcademicSession: (id: string) => Promise<void>;
+  deleteAcademicSession: (id: string) => void;
+  staffMembers: StaffMember[];
+  addStaffMember: (member: StaffMember) => Promise<void>;
+  updateStaffMember: (member: StaffMember) => Promise<void>;
+  deleteStaffMember: (id: string) => void;
+  teacherAttendance: TeacherAttendanceRecord[];
+  saveTeacherAttendance: (rec: TeacherAttendanceRecord) => Promise<void>;
+  saveTeacherAttendanceBulk: (recs: TeacherAttendanceRecord[]) => Promise<void>;
+  disciplinaryRecords: DisciplinaryRecord[];
+  addDisciplinaryRecord: (rec: DisciplinaryRecord) => Promise<void>;
+  updateDisciplinaryRecord: (id: string, patch: Partial<DisciplinaryRecord>) => Promise<void>;
+  deleteDisciplinaryRecord: (id: string) => void;
+  expenses: ExpenseRecord[];
+  addExpense: (exp: ExpenseRecord) => Promise<void>;
+  deleteExpense: (id: string) => void;
+  salaries: SalaryRecord[];
+  generateMonthlyPayroll: (billingMonth: string) => Promise<number>;
+  markSalaryPaid: (id: string, method: PaymentMethod, bonus?: number, deduction?: number) => Promise<void>;
+  deleteSalaryRecord: (id: string) => void;
+  feeStructures: FeeStructureItem[];
+  addFeeStructure: (item: FeeStructureItem) => Promise<void>;
+  toggleFeeStructure: (id: string, isActive: boolean) => Promise<void>;
+  deleteFeeStructure: (id: string) => void;
+  applyFeeStructureToClass: (structureId: string, billingMonth: string, dueDate: string) => Promise<number>;
+  certificates: CertificateRecord[];
+  issueCertificate: (payload: {
+    studentId: string;
+    type: CertificateType;
+    session: string;
+    remarks?: string;
+  }) => Promise<CertificateRecord | null>;
+  revokeCertificate: (id: string) => Promise<void>;
+  deleteCertificate: (id: string) => void;
+  meetingRequests: MeetingRequest[];
+  createMeetingRequest: (req: MeetingRequest) => Promise<void>;
+  updateMeetingRequestStatus: (id: string, status: MeetingRequest['status'], replyNote?: string) => Promise<void>;
   portalNotifications: PortalNotification[];
   addPortalNotification: (notif: PortalNotification) => Promise<void>;
   deletePortalNotification: (id: string) => void;
@@ -938,6 +1060,82 @@ const GlobalSearchModal: React.FC<{ open: boolean; onClose: () => void }> = ({ o
   );
 };
 
+interface AppLayoutShellProps {
+  children: React.ReactNode;
+  mapsQuotaExceeded: boolean;
+  onDismissMapsQuota: () => void;
+  searchOpen: boolean;
+  onCloseSearch: () => void;
+  onAdHeightChange: (h: number) => void;
+  footerNode: React.ReactNode;
+  chatWidgetNode: React.ReactNode;
+}
+
+const AppLayoutShell: React.FC<AppLayoutShellProps> = ({
+  children,
+  mapsQuotaExceeded,
+  onDismissMapsQuota,
+  searchOpen,
+  onCloseSearch,
+  onAdHeightChange,
+  footerNode,
+  chatWidgetNode,
+}) => {
+  const location = RouterDom.useLocation();
+  const { user, lang } = useApp();
+  const isActiveUser = Boolean(
+    user && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended'
+  );
+  const pathLower = location.pathname.toLowerCase();
+  const isErpWorkspace = isActiveUser && (pathLower.startsWith('/dashboard') || pathLower === '/portals');
+
+  return (
+    <div
+      className={`min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors ${
+        lang === 'bn' ? 'bangla-font' : 'font-sans'
+      }`}
+    >
+      {mapsQuotaExceeded && (
+        <div className="sticky top-0 z-[120] bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-800 px-4 py-2.5 text-amber-900 dark:text-amber-100 text-xs font-medium flex flex-wrap items-center justify-between gap-2 no-print">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              {lang === 'bn'
+                ? 'Google Maps ডেমো কী-এর ব্যবহারের সীমা শেষ হয়েছে। বিস্তারিত জানতে দেখুন:'
+                : 'Google Maps demo key quota limit reached.'}{' '}
+              <a
+                href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-bold"
+              >
+                {lang === 'bn' ? 'সমাধান নির্দেশিকা' : 'Quota Troubleshooting Guide'}
+              </a>
+            </span>
+          </span>
+          <button
+            onClick={onDismissMapsQuota}
+            className="text-xs font-bold px-2 py-0.5 rounded bg-amber-200/70 dark:bg-amber-800 hover:opacity-80"
+          >
+            {lang === 'bn' ? 'বন্ধ' : 'Dismiss'}
+          </button>
+        </div>
+      )}
+
+      {!isErpWorkspace && <Navbar />}
+      {!isErpWorkspace && <NoticeTicker />}
+      <GlobalSearchModal open={searchOpen} onClose={onCloseSearch} />
+
+      <main className="flex-grow">{children}</main>
+
+      {!isErpWorkspace && footerNode}
+      <AdMobBannerBar onHeightChange={onAdHeightChange} />
+      <OfflineIndicator />
+      {chatWidgetNode}
+    </div>
+  );
+};
+
 const App: React.FC = () => {
   const [lang, setLang] = useState<Language>(() => safeLocalGet<Language>('school_lang', 'bn'));
   const [theme, setTheme] = useState<ThemeMode>(() => safeLocalGet<ThemeMode>('school_theme', 'light'));
@@ -950,6 +1148,8 @@ const App: React.FC = () => {
   const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
   const [resolvedUid, setResolvedUid] = useState<string | null>(null);
   const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [isCloudHeadmaster, setIsCloudHeadmaster] = useState(false);
+  const [isCloudAccountant, setIsCloudAccountant] = useState(false);
   const [isCloudTeacher, setIsCloudTeacher] = useState(false);
   const [cloudUsers, setCloudUsers] = useState<CloudUserProfile[]>([]);
   const authSeqRef = useRef(0);
@@ -961,7 +1161,12 @@ const App: React.FC = () => {
   const [dbStatus, setDbStatus] = useState<'synced' | 'syncing' | 'error'>('synced');
   const [lastSyncError, setLastSyncError] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
-  const cloudRoleRef = useRef({ isCloudAdmin: false, isCloudTeacher: false });
+  const cloudRoleRef = useRef({
+    isCloudAdmin: false,
+    isCloudHeadmaster: false,
+    isCloudAccountant: false,
+    isCloudTeacher: false,
+  });
 
   const [notices, setNotices] = useState<Notice[]>(() => safeLocalGet('db_notices', INITIAL_NOTICES));
   const [newsList, setNewsList] = useState<NewsArticle[]>(() => safeLocalGet('db_news', INITIAL_NEWS));
@@ -1001,6 +1206,83 @@ const App: React.FC = () => {
   const [feeRecords, setFeeRecords] = useState<FeeRecord[]>(() => safeLocalGet('db_fee_records', INITIAL_FEE_RECORDS));
   const [portalNotifications, setPortalNotifications] = useState<PortalNotification[]>(() => safeLocalGet('db_portal_notifications', INITIAL_PORTAL_NOTIFICATIONS));
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => safeLocalGet('db_audit_logs', []));
+  const [academicSessions, setAcademicSessions] = useState<AcademicSession[]>(() =>
+    safeLocalGet<AcademicSession[]>('db_academic_sessions', [
+      {
+        id: 'sess-2026',
+        name: 'Academic Year 2026',
+        startDate: '2026-01-01',
+        endDate: '2026-12-31',
+        isCurrent: true,
+        status: 'active',
+        isPublic: true,
+      },
+      {
+        id: 'sess-2025',
+        name: 'Academic Year 2025',
+        startDate: '2025-01-01',
+        endDate: '2025-12-31',
+        isCurrent: false,
+        status: 'archived',
+        isPublic: true,
+      },
+    ])
+  );
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>(() =>
+    safeLocalGet<StaffMember[]>('db_staff', [
+      {
+        id: 'stf-1',
+        staffCode: 'RBMB-STF-2026-001',
+        name: { bn: 'মোঃ সোহেল রানা', en: 'Md. Sohel Rana' },
+        roleTitle: { bn: 'অফিস সহকারী', en: 'Office Assistant' },
+        department: 'Administration',
+        phone: '01715-223344',
+        monthlySalary: 18500,
+        joinDate: '2020-02-10',
+        status: 'active',
+      },
+      {
+        id: 'stf-2',
+        staffCode: 'RBMB-STF-2026-002',
+        name: { bn: 'মোঃ কামাল হোসেন', en: 'Md. Kamal Hossain' },
+        roleTitle: { bn: 'হিসাব সহকারী ও ল্যাব অ্যাটেনডেন্ট', en: 'Accounts & Lab Attendant' },
+        department: 'Accounts & Finance',
+        phone: '01716-334455',
+        monthlySalary: 16500,
+        joinDate: '2021-07-01',
+        status: 'active',
+      },
+    ])
+  );
+  const [teacherAttendance, setTeacherAttendance] = useState<TeacherAttendanceRecord[]>(() =>
+    safeLocalGet<TeacherAttendanceRecord[]>('db_teacher_attendance', [])
+  );
+  const [disciplinaryRecords, setDisciplinaryRecords] = useState<DisciplinaryRecord[]>(() =>
+    safeLocalGet<DisciplinaryRecord[]>('db_disciplinary_records', [])
+  );
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() =>
+    safeLocalGet<ExpenseRecord[]>('db_expenses', [])
+  );
+  const [salaries, setSalaries] = useState<SalaryRecord[]>(() =>
+    safeLocalGet<SalaryRecord[]>('db_salaries', [])
+  );
+  const [feeStructures, setFeeStructures] = useState<FeeStructureItem[]>(() =>
+    safeLocalGet<FeeStructureItem[]>('db_fee_structures', [
+      { id: 'fs-all-tuition-jr', classId: '6', title: 'Monthly Tuition Fee (Class 6)', category: 'Tuition', amount: 500, frequency: 'Monthly', isActive: true, isPublic: true },
+      { id: 'fs-7-tuition', classId: '7', title: 'Monthly Tuition Fee (Class 7)', category: 'Tuition', amount: 550, frequency: 'Monthly', isActive: true, isPublic: true },
+      { id: 'fs-8-tuition', classId: '8', title: 'Monthly Tuition Fee (Class 8)', category: 'Tuition', amount: 600, frequency: 'Monthly', isActive: true, isPublic: true },
+      { id: 'fs-9-tuition', classId: '9', title: 'Monthly Tuition Fee (Class 9)', category: 'Tuition', amount: 700, frequency: 'Monthly', isActive: true, isPublic: true },
+      { id: 'fs-10-tuition', classId: '10', title: 'Monthly Tuition Fee (Class 10)', category: 'Tuition', amount: 750, frequency: 'Monthly', isActive: true, isPublic: true },
+      { id: 'fs-all-exam', classId: 'all', title: 'Half Yearly / Annual Exam Fee', category: 'Exam', amount: 450, frequency: 'Term', isActive: true, isPublic: true },
+      { id: 'fs-all-adm', classId: 'all', title: 'Annual Admission & Session Fee', category: 'Admission', amount: 1500, frequency: 'One-Time', isActive: true, isPublic: true },
+    ])
+  );
+  const [certificates, setCertificates] = useState<CertificateRecord[]>(() =>
+    safeLocalGet<CertificateRecord[]>('db_certificates', [])
+  );
+  const [meetingRequests, setMeetingRequests] = useState<MeetingRequest[]>(() =>
+    safeLocalGet<MeetingRequest[]>('db_meeting_requests', [])
+  );
 
   const [registeredUsers, setRegisteredUsers] = useState<AuthUser[]>(() => {
     const saved = safeLocalGet<AuthUser[]>('registered_users', []);
@@ -1058,30 +1340,50 @@ const App: React.FC = () => {
     };
   }, []);
 
+  const migrateAndSeedUsers = async (rawSaved: AuthUser[]): Promise<AuthUser[]> => {
+    const byId = new Map<string, AuthUser>();
+    for (const u of rawSaved) {
+      if (!u || !u.userId || u.role === 'admin' || u.userId.toLowerCase() === 'admin') continue;
+      const key = u.userId.trim().toLowerCase();
+      let nextHash = u.passwordHash;
+      if (!nextHash && u.password) {
+        nextHash = await hashPassword(u.password);
+      } else if (!nextHash && DEFAULT_DEMO_PASSWORDS[key]) {
+        nextHash = await hashPassword(DEFAULT_DEMO_PASSWORDS[key]);
+      }
+      const tmpl = SEEDED_USER_TEMPLATES.find((tItem) => tItem.userId.toLowerCase() === key);
+      const mergedSeeded = normalizeAuthUserRecord(
+        tmpl
+          ? {
+              ...tmpl,
+              ...u,
+              // Enforce canonical role for seeded system demo accounts (upgrades legacy headteacher 'teacher' -> 'headmaster')
+              role: tmpl.role,
+              accountStatus: u.accountStatus || tmpl.accountStatus || 'active',
+            }
+          : u
+      );
+      byId.set(key, {
+        ...stripPlaintextPassword(mergedSeeded),
+        ...(nextHash ? { passwordHash: nextHash } : {}),
+      });
+    }
+    for (const tmpl of SEEDED_USER_TEMPLATES) {
+      const key = tmpl.userId.toLowerCase();
+      if (!byId.has(key)) {
+        const passwordHash = await hashPassword(DEFAULT_DEMO_PASSWORDS[tmpl.userId]);
+        byId.set(key, { ...tmpl, passwordHash });
+      }
+    }
+    return Array.from(byId.values());
+  };
+
   // Initialize & migrate local users cleanly to salted hashes (no plaintext stored, no local admin backdoor)
   useEffect(() => {
     let cancelled = false;
     const bootstrapUsers = async () => {
       const rawSaved = safeLocalGet<AuthUser[]>('registered_users', []);
-      const migrated: AuthUser[] = [];
-      for (const u of rawSaved) {
-        if (!u || !u.userId || u.role === 'admin' || u.userId.toLowerCase() === 'admin') continue;
-        let nextHash = u.passwordHash;
-        if (!nextHash && u.password) {
-          nextHash = await hashPassword(u.password);
-        } else if (!nextHash && DEFAULT_DEMO_PASSWORDS[u.userId]) {
-          nextHash = await hashPassword(DEFAULT_DEMO_PASSWORDS[u.userId]);
-        }
-        const tmpl = SEEDED_USER_TEMPLATES.find((tItem) => tItem.userId.toLowerCase() === u.userId.toLowerCase());
-        const mergedSeeded = normalizeAuthUserRecord(tmpl ? { ...tmpl, ...u } : u);
-        migrated.push({ ...stripPlaintextPassword(mergedSeeded), ...(nextHash ? { passwordHash: nextHash } : {}) });
-      }
-      for (const tmpl of SEEDED_USER_TEMPLATES) {
-        if (!migrated.some((u) => u.userId.toLowerCase() === tmpl.userId.toLowerCase())) {
-          const passwordHash = await hashPassword(DEFAULT_DEMO_PASSWORDS[tmpl.userId]);
-          migrated.push({ ...tmpl, passwordHash });
-        }
-      }
+      const migrated = await migrateAndSeedUsers(rawSaved);
       if (!cancelled) {
         setRegisteredUsers(migrated);
         safeLocalSet('registered_users', migrated);
@@ -1162,8 +1464,13 @@ const App: React.FC = () => {
   ]);
 
   useEffect(() => {
-    cloudRoleRef.current = { isCloudAdmin, isCloudTeacher };
-  }, [isCloudAdmin, isCloudTeacher]);
+    cloudRoleRef.current = {
+      isCloudAdmin,
+      isCloudHeadmaster,
+      isCloudAccountant,
+      isCloudTeacher,
+    };
+  }, [isCloudAdmin, isCloudHeadmaster, isCloudAccountant, isCloudTeacher]);
 
   // Hydrate durable IndexedDB cache on mount (recovers uploaded photos & datasets that exceeded 5MB localStorage)
   useEffect(() => {
@@ -1199,6 +1506,15 @@ const App: React.FC = () => {
         'db_fee_records',
         'db_portal_notifications',
         'db_audit_logs',
+        'db_academic_sessions',
+        'db_staff',
+        'db_teacher_attendance',
+        'db_disciplinary_records',
+        'db_expenses',
+        'db_salaries',
+        'db_fee_structures',
+        'db_certificates',
+        'db_meeting_requests',
         'registered_users',
       ]);
       if (cancelled) return;
@@ -1233,19 +1549,44 @@ const App: React.FC = () => {
       if (Array.isArray(idbData.db_fee_records)) setFeeRecords(idbData.db_fee_records as FeeRecord[]);
       if (Array.isArray(idbData.db_portal_notifications)) setPortalNotifications(idbData.db_portal_notifications as PortalNotification[]);
       if (Array.isArray(idbData.db_audit_logs)) setAuditLogs(idbData.db_audit_logs as AuditLog[]);
+      if (Array.isArray(idbData.db_academic_sessions) && idbData.db_academic_sessions.length > 0) {
+        setAcademicSessions(idbData.db_academic_sessions as AcademicSession[]);
+      }
+      if (Array.isArray(idbData.db_staff)) setStaffMembers(idbData.db_staff as StaffMember[]);
+      if (Array.isArray(idbData.db_teacher_attendance)) setTeacherAttendance(idbData.db_teacher_attendance as TeacherAttendanceRecord[]);
+      if (Array.isArray(idbData.db_disciplinary_records)) setDisciplinaryRecords(idbData.db_disciplinary_records as DisciplinaryRecord[]);
+      if (Array.isArray(idbData.db_expenses)) setExpenses(idbData.db_expenses as ExpenseRecord[]);
+      if (Array.isArray(idbData.db_salaries)) setSalaries(idbData.db_salaries as SalaryRecord[]);
+      if (Array.isArray(idbData.db_fee_structures) && idbData.db_fee_structures.length > 0) {
+        setFeeStructures(idbData.db_fee_structures as FeeStructureItem[]);
+      }
+      if (Array.isArray(idbData.db_certificates)) setCertificates(idbData.db_certificates as CertificateRecord[]);
+      if (Array.isArray(idbData.db_meeting_requests)) setMeetingRequests(idbData.db_meeting_requests as MeetingRequest[]);
       if (Array.isArray(idbData.registered_users) && idbData.registered_users.length > 0) {
-        setRegisteredUsers(
-          (idbData.registered_users as AuthUser[])
-            .filter((u) => u && u.role !== 'admin' && u.userId !== 'admin')
-            .map((u) => normalizeAuthUserRecord(stripPlaintextPassword(u)))
-        );
+        const localUsers = safeLocalGet<AuthUser[]>('registered_users', []);
+        const mergedUsers = await migrateAndSeedUsers([
+          ...(idbData.registered_users as AuthUser[]),
+          ...localUsers,
+        ]);
+        if (!cancelled) {
+          setRegisteredUsers(mergedUsers);
+          safeLocalSet('registered_users', mergedUsers);
+        }
       }
     };
     hydrateFromIdb();
 
     const savedUser = safeLocalGet<AuthUser | null>('school_user', null);
     if (savedUser && savedUser.role !== 'admin') {
-      setUser(normalizeAuthUserRecord(stripPlaintextPassword(savedUser)));
+      const fixedSaved =
+        savedUser.userId?.trim().toLowerCase() === 'headteacher' && savedUser.role !== 'headmaster'
+          ? { ...savedUser, role: 'headmaster' as const }
+          : savedUser;
+      const normalizedSaved = normalizeAuthUserRecord(stripPlaintextPassword(fixedSaved));
+      setUser(normalizedSaved);
+      if (fixedSaved !== savedUser) {
+        safeLocalSet('school_user', normalizedSaved);
+      }
     } else if (savedUser?.role === 'admin' && !auth.currentUser) {
       localStorage.removeItem('school_user');
     }
@@ -1262,6 +1603,8 @@ const App: React.FC = () => {
     if (!fbUser) {
       setFirebaseUser(null);
       setIsCloudAdmin(false);
+      setIsCloudHeadmaster(false);
+      setIsCloudAccountant(false);
       setIsCloudTeacher(false);
       setCloudUsers([]);
       return null;
@@ -1270,6 +1613,8 @@ const App: React.FC = () => {
     const isVerified = fbUser.emailVerified === true;
     if (!isVerified) {
       setIsCloudAdmin(false);
+      setIsCloudHeadmaster(false);
+      setIsCloudAccountant(false);
       setIsCloudTeacher(false);
       setCloudUsers([]);
       setFirebaseUser(fbUser);
@@ -1292,6 +1637,7 @@ const App: React.FC = () => {
     if (authSeqRef.current !== seq) return null;
 
     let resolvedRole: BaseUserRole = adminStatus ? 'admin' : 'student';
+    let accountStatus: AccountStatus = 'active';
     let extraChild: Partial<AuthUser> = {};
     let syncedName = fbUser.displayName || fbUser.email || 'User';
     let syncedPhoto = fbUser.photoURL || '';
@@ -1325,6 +1671,7 @@ const App: React.FC = () => {
           name: safeName,
           email: (fbUser.email || 'user@rbhs.edu').slice(0, 150),
           role: resolvedRole,
+          accountStatus: 'active',
           ...(safePhoto ? { photo: safePhoto } : {}),
           ...(pendingProfile?.linkedChildClass ? { linkedChildClass: pendingProfile.linkedChildClass.slice(0, 16) } : {}),
           ...(pendingProfile?.linkedChildRoll ? { linkedChildRoll: pendingProfile.linkedChildRoll.slice(0, 20) } : {}),
@@ -1342,9 +1689,24 @@ const App: React.FC = () => {
         const d = userSnap.data();
         const docRole = d.role as BaseUserRole;
         resolvedRole = adminStatus ? 'admin' : (docRole || 'student');
+        accountStatus = (d.accountStatus as AccountStatus) || 'active';
+        if (!isBootstrap && (accountStatus === 'inactive' || accountStatus === 'suspended')) {
+          setIsCloudAdmin(false);
+          setIsCloudHeadmaster(false);
+          setIsCloudAccountant(false);
+          setIsCloudTeacher(false);
+          setCloudUsers([]);
+          setFirebaseUser(null);
+          setUser(null);
+          localStorage.removeItem('school_user');
+          await signOut(auth).catch(() => {});
+          return null;
+        }
         syncedName = pendingProfile?.name || d.name || syncedName;
         syncedPhoto = pendingProfile?.photo || d.photo || syncedPhoto;
         extraChild = {
+          accountStatus,
+          ...(d.department ? { department: d.department } : {}),
           ...(d.phone ? { phone: d.phone } : {}),
           ...(d.designation ? { designation: d.designation } : {}),
           ...(d.subject ? { subject: d.subject } : {}),
@@ -1377,13 +1739,20 @@ const App: React.FC = () => {
       userId: fbUser.uid,
       email: fbUser.email || '',
       photo: syncedPhoto,
+      accountStatus,
       ...extraChild,
     };
+
+    const headmasterFlag = adminStatus || resolvedRole === 'headmaster' || isHeadTeacherUser(syncedAuthUser, teachers, settings);
+    const accountantFlag = adminStatus || resolvedRole === 'accountant';
+    const teacherFlag = adminStatus || headmasterFlag || resolvedRole === 'teacher';
 
     setUser(syncedAuthUser);
     safeLocalSet('school_user', syncedAuthUser);
     setIsCloudAdmin(adminStatus);
-    setIsCloudTeacher(adminStatus || resolvedRole === 'teacher');
+    setIsCloudHeadmaster(headmasterFlag);
+    setIsCloudAccountant(accountantFlag);
+    setIsCloudTeacher(teacherFlag);
     setFirebaseUser(fbUser);
     setResolvedUid(fbUser.uid);
     return syncedAuthUser;
@@ -1885,7 +2254,13 @@ const App: React.FC = () => {
   }, [isCloudAdmin, firebaseUser, resolvedUid]);
 
   const shouldDeferSnapshotToLocal = (storageKey: string) => {
-    return !cloudRoleRef.current.isCloudAdmin && !cloudRoleRef.current.isCloudTeacher && getDirtyKeys().has(storageKey);
+    return (
+      !cloudRoleRef.current.isCloudAdmin &&
+      !cloudRoleRef.current.isCloudHeadmaster &&
+      !cloudRoleRef.current.isCloudAccountant &&
+      !cloudRoleRef.current.isCloudTeacher &&
+      getDirtyKeys().has(storageKey)
+    );
   };
 
   // Real-time Firestore Listeners for Public School Data
@@ -2075,6 +2450,18 @@ const App: React.FC = () => {
       (err) => safeListenerError(err, OperationType.LIST, 'classRoutines')
     );
 
+    const unsubAcademicSessions = onSnapshot(
+      query(collection(db, 'academic_sessions'), where('isPublic', '==', true)),
+      (snap) => {
+        if (!snap.empty && !shouldDeferSnapshotToLocal('db_academic_sessions')) {
+          const items = snap.docs.map((d) => d.data() as AcademicSession);
+          setAcademicSessions(items);
+          safeLocalSet('db_academic_sessions', items);
+        }
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'academic_sessions')
+    );
+
     return () => {
       unsubSettings();
       unsubNotices();
@@ -2089,12 +2476,13 @@ const App: React.FC = () => {
       unsubExamRoutines();
       unsubSubjects();
       unsubClassRoutines();
+      unsubAcademicSessions();
     };
   }, []);
 
-  // Alumni listener (public approved for guests/non-admins, all for admin)
+  // Alumni listener (public approved for guests/non-headmasters, all for headmaster/admin)
   useEffect(() => {
-    const qRef = isCloudAdmin
+    const qRef = isCloudHeadmaster
       ? collection(db, 'alumni')
       : query(collection(db, 'alumni'), where('isPublic', '==', true), where('status', '==', 'approved'));
 
@@ -2111,21 +2499,11 @@ const App: React.FC = () => {
     );
 
     return () => unsubAlumni();
-  }, [isCloudAdmin]);
+  }, [isCloudHeadmaster]);
 
-  // Real-time Admin-only listeners
+  // Real-time Super Admin-only listeners (Security, Users, Contact Messages, Audit Logs)
   useEffect(() => {
     if (!isCloudAdmin || !firebaseUser || resolvedUid !== firebaseUser.uid) return;
-
-    const unsubAdmissions = onSnapshot(
-      collection(db, 'admissions'),
-      (snap) => {
-        const items = snap.docs.map((d) => d.data() as AdmissionApplication);
-        setAdmissions(items);
-        safeLocalSet('admission_applications', items);
-      },
-      (err) => safeListenerError(err, OperationType.LIST, 'admissions')
-    );
 
     const unsubMessages = onSnapshot(
       collection(db, 'contactMessages'),
@@ -2157,17 +2535,6 @@ const App: React.FC = () => {
       (err) => safeListenerError(err, OperationType.LIST, 'users')
     );
 
-    const unsubAllTeacherLeaves = onSnapshot(
-      collection(db, 'teacherLeaves'),
-      (snap) => {
-        const items = snap.docs.map((d) => d.data() as TeacherLeave);
-        items.sort((a, b) => (b.submittedDate || '').localeCompare(a.submittedDate || ''));
-        setTeacherLeaves(items);
-        safeLocalSet('db_teacher_leaves', items);
-      },
-      (err) => safeListenerError(err, OperationType.LIST, 'teacherLeaves')
-    );
-
     const unsubAuditLogs = onSnapshot(
       query(collection(db, 'audit_logs'), orderBy('createdAt', 'desc'), limit(100)),
       (snap) => {
@@ -2179,13 +2546,141 @@ const App: React.FC = () => {
     );
 
     return () => {
-      unsubAdmissions();
       unsubMessages();
       unsubUsers();
-      unsubAllTeacherLeaves();
       unsubAuditLogs();
     };
   }, [isCloudAdmin, firebaseUser, resolvedUid]);
+
+  // Real-time Headmaster & Admin listeners (Admissions, Teacher Leaves)
+  useEffect(() => {
+    if (!isCloudHeadmaster || !firebaseUser || resolvedUid !== firebaseUser.uid) return;
+
+    const unsubAdmissions = onSnapshot(
+      collection(db, 'admissions'),
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as AdmissionApplication);
+        setAdmissions(items);
+        safeLocalSet('admission_applications', items);
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'admissions')
+    );
+
+    const unsubAllTeacherLeaves = onSnapshot(
+      collection(db, 'teacherLeaves'),
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as TeacherLeave);
+        items.sort((a, b) => (b.submittedDate || '').localeCompare(a.submittedDate || ''));
+        setTeacherLeaves(items);
+        safeLocalSet('db_teacher_leaves', items);
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'teacherLeaves')
+    );
+
+    return () => {
+      unsubAdmissions();
+      unsubAllTeacherLeaves();
+    };
+  }, [isCloudHeadmaster, firebaseUser, resolvedUid]);
+
+  // Real-time Accountant & Admin listeners (Expenses, Payroll Salaries, Students, Fee Ledger, Staff)
+  useEffect(() => {
+    if (!isCloudAccountant || !firebaseUser || resolvedUid !== firebaseUser.uid) return;
+
+    const unsubExpenses = onSnapshot(
+      collection(db, 'expenses'),
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as ExpenseRecord);
+        items.sort((a, b) => (b.expenseDate || '').localeCompare(a.expenseDate || ''));
+        setExpenses(items);
+        safeLocalSet('db_expenses', items);
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'expenses')
+    );
+
+    const unsubSalaries = onSnapshot(
+      collection(db, 'salaries'),
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as SalaryRecord);
+        setSalaries(items);
+        safeLocalSet('db_salaries', items);
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'salaries')
+    );
+
+    let unsubStudentsAcct = () => {};
+    let unsubFeesAcct = () => {};
+    let unsubNotifAcct = () => {};
+    let unsubFeeStructAcct = () => {};
+    let unsubStaffAcct = () => {};
+    if (!isCloudTeacher && !isCloudHeadmaster) {
+      unsubStudentsAcct = onSnapshot(
+        collection(db, 'students'),
+        (snap) => {
+          if (!snap.empty) {
+            const items = snap.docs.map((d) => normalizeStudentRecord(d.data() as SchoolStudent));
+            setStudents(items);
+            safeLocalSet('db_students', items);
+          }
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'students')
+      );
+      unsubFeesAcct = onSnapshot(
+        collection(db, 'fee_records'),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as FeeRecord);
+          items.sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || ''));
+          setFeeRecords(items);
+          safeLocalSet('db_fee_records', items);
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'fee_records')
+      );
+      unsubNotifAcct = onSnapshot(
+        collection(db, 'portal_notifications'),
+        (snap) => {
+          if (!snap.empty) {
+            const items = snap.docs.map((d) => d.data() as PortalNotification);
+            items.sort((a, b) => (b.createdDate || '').localeCompare(a.createdDate || ''));
+            setPortalNotifications(items);
+            safeLocalSet('db_portal_notifications', items);
+          }
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'portal_notifications')
+      );
+      unsubFeeStructAcct = onSnapshot(
+        collection(db, 'fee_structures'),
+        (snap) => {
+          if (!snap.empty) {
+            const items = snap.docs.map((d) => d.data() as FeeStructureItem);
+            setFeeStructures(items);
+            safeLocalSet('db_fee_structures', items);
+          }
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'fee_structures')
+      );
+      unsubStaffAcct = onSnapshot(
+        collection(db, 'staff'),
+        (snap) => {
+          if (!snap.empty) {
+            const items = snap.docs.map((d) => d.data() as StaffMember);
+            setStaffMembers(items);
+            safeLocalSet('db_staff', items);
+          }
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'staff')
+      );
+    }
+
+    return () => {
+      unsubExpenses();
+      unsubSalaries();
+      unsubStudentsAcct();
+      unsubFeesAcct();
+      unsubNotifAcct();
+      unsubFeeStructAcct();
+      unsubStaffAcct();
+    };
+  }, [isCloudAccountant, isCloudTeacher, isCloudHeadmaster, firebaseUser, resolvedUid]);
 
   // Real-time Teacher / Student / Parent listeners
   useEffect(() => {
@@ -2254,7 +2749,7 @@ const App: React.FC = () => {
         (err) => safeListenerError(err, OperationType.LIST, 'examAttempts')
       );
 
-      const parentMsgsSource = isCloudAdmin
+      const parentMsgsSource = isCloudHeadmaster
         ? collection(db, 'parentMessages')
         : query(collection(db, 'parentMessages'), where('recipientUid', '==', firebaseUser.uid));
 
@@ -2316,8 +2811,75 @@ const App: React.FC = () => {
         (err) => safeListenerError(err, OperationType.LIST, 'portal_notifications')
       );
 
+      const unsubTeacherAttendance = onSnapshot(
+        collection(db, 'teacher_attendance'),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as TeacherAttendanceRecord);
+          setTeacherAttendance(items);
+          safeLocalSet('db_teacher_attendance', items);
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'teacher_attendance')
+      );
+
+      const unsubDisciplinary = onSnapshot(
+        collection(db, 'disciplinary_records'),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as DisciplinaryRecord);
+          setDisciplinaryRecords(items);
+          safeLocalSet('db_disciplinary_records', items);
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'disciplinary_records')
+      );
+
+      const unsubCertificates = onSnapshot(
+        collection(db, 'certificates'),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as CertificateRecord);
+          setCertificates(items);
+          safeLocalSet('db_certificates', items);
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'certificates')
+      );
+
+      const unsubMeetingRequests = onSnapshot(
+        collection(db, 'meeting_requests'),
+        (snap) => {
+          const items = snap.docs.map((d) => d.data() as MeetingRequest);
+          setMeetingRequests(items);
+          safeLocalSet('db_meeting_requests', items);
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'meeting_requests')
+      );
+
+      const unsubFeeStructures = onSnapshot(
+        collection(db, 'fee_structures'),
+        (snap) => {
+          if (!snap.empty) {
+            const items = snap.docs.map((d) => d.data() as FeeStructureItem);
+            setFeeStructures(items);
+            safeLocalSet('db_fee_structures', items);
+          }
+        },
+        (err) => safeListenerError(err, OperationType.LIST, 'fee_structures')
+      );
+
+      let unsubStaff = () => {};
+      if (isCloudHeadmaster) {
+        unsubStaff = onSnapshot(
+          collection(db, 'staff'),
+          (snap) => {
+            if (!snap.empty) {
+              const items = snap.docs.map((d) => d.data() as StaffMember);
+              setStaffMembers(items);
+              safeLocalSet('db_staff', items);
+            }
+          },
+          (err) => safeListenerError(err, OperationType.LIST, 'staff')
+        );
+      }
+
       let unsubOwnTeacherLeaves = () => {};
-      if (!isCloudAdmin) {
+      if (!isCloudHeadmaster) {
         unsubOwnTeacherLeaves = onSnapshot(
           query(collection(db, 'teacherLeaves'), where('ownerUid', '==', firebaseUser.uid)),
           (snap) => {
@@ -2341,9 +2903,17 @@ const App: React.FC = () => {
         unsubStudentLeaves();
         unsubFeeRecords();
         unsubPortalNotifications();
+        unsubTeacherAttendance();
+        unsubDisciplinary();
+        unsubCertificates();
+        unsubMeetingRequests();
+        unsubFeeStructures();
+        unsubStaff();
         unsubOwnTeacherLeaves();
       };
     }
+
+    if (isCloudAccountant) return;
 
     // Signed-in Student / Parent listeners (Strict Zero-Trust per-student isolation via allowedUids & ownerUid)
     const unsubMyStudents = onSnapshot(
@@ -2461,6 +3031,42 @@ const App: React.FC = () => {
       (err) => safeListenerError(err, OperationType.LIST, 'portal_notifications')
     );
 
+    const unsubMyCertificates = onSnapshot(
+      query(
+        collection(db, 'certificates'),
+        where('allowedUids', 'array-contains', firebaseUser.uid),
+        where('status', '==', 'issued')
+      ),
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as CertificateRecord);
+        setCertificates(items);
+        safeLocalSet('db_certificates', items);
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'certificates')
+    );
+
+    const unsubActiveFeeStructures = onSnapshot(
+      query(collection(db, 'fee_structures'), where('isActive', '==', true)),
+      (snap) => {
+        if (!snap.empty) {
+          const items = snap.docs.map((d) => d.data() as FeeStructureItem);
+          setFeeStructures(items);
+          safeLocalSet('db_fee_structures', items);
+        }
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'fee_structures')
+    );
+
+    const unsubMyMeetings = onSnapshot(
+      query(collection(db, 'meeting_requests'), where('ownerUid', '==', firebaseUser.uid)),
+      (snap) => {
+        const items = snap.docs.map((d) => d.data() as MeetingRequest);
+        setMeetingRequests(items);
+        safeLocalSet('db_meeting_requests', items);
+      },
+      (err) => safeListenerError(err, OperationType.LIST, 'meeting_requests')
+    );
+
     return () => {
       unsubMyStudents();
       unsubMyAttendance();
@@ -2472,8 +3078,11 @@ const App: React.FC = () => {
       unsubOwnParentMsgs();
       unsubOwnFeeRecords();
       unsubPortalAlerts();
+      unsubMyCertificates();
+      unsubActiveFeeStructures();
+      unsubMyMeetings();
     };
-  }, [firebaseUser, resolvedUid, isCloudTeacher, isCloudAdmin]);
+  }, [firebaseUser, resolvedUid, isCloudTeacher, isCloudHeadmaster, isCloudAccountant, isCloudAdmin]);
 
   useEffect(() => {
     if (chatEndRef.current) {
@@ -2765,13 +3374,16 @@ const App: React.FC = () => {
       ) {
         return true;
       }
-      if ((role === 'teacher' || role === 'parent') && u.phone && phonesMatch(u.phone, identifier)) {
+      if ((role === 'teacher' || role === 'parent' || role === 'headmaster' || role === 'accountant') && u.phone && phonesMatch(u.phone, identifier)) {
         return true;
       }
       return false;
     });
 
     if (found) {
+      if (found.accountStatus === 'inactive' || found.accountStatus === 'suspended') {
+        return null;
+      }
       const valid = await verifyPassword(password, found.passwordHash || found.password);
       if (!valid) return null;
       return normalizeAuthUserRecord(stripPlaintextPassword(found));
@@ -2825,6 +3437,46 @@ const App: React.FC = () => {
           persistLocal('registered_users', nextUsers);
           return stripPlaintextPassword(autoStudentUser);
         }
+      }
+    }
+
+    const seededTmpl = SEEDED_USER_TEMPLATES.find((tmpl) => {
+      if (tmpl.role !== role) return false;
+      if (tmpl.userId.trim().toLowerCase() === cleanId) return true;
+      if (tmpl.email && tmpl.email.trim().toLowerCase() === cleanId) return true;
+      if (tmpl.phone && phonesMatch(tmpl.phone, identifier)) return true;
+      return false;
+    });
+
+    if (seededTmpl) {
+      const existingOverride = registeredUsers.find(
+        (u) => u.userId.trim().toLowerCase() === seededTmpl.userId.toLowerCase()
+      );
+      if (
+        existingOverride &&
+        (existingOverride.accountStatus === 'inactive' || existingOverride.accountStatus === 'suspended')
+      ) {
+        return null;
+      }
+      const passwordMatches = existingOverride?.passwordHash
+        ? await verifyPassword(password, existingOverride.passwordHash)
+        : password === DEFAULT_DEMO_PASSWORDS[seededTmpl.userId];
+      if (passwordMatches) {
+        const passwordHash = existingOverride?.passwordHash || (await hashPassword(password));
+        const resolvedUser: AuthUser = normalizeAuthUserRecord({
+          ...seededTmpl,
+          ...(existingOverride ? stripPlaintextPassword(existingOverride) : {}),
+          role: seededTmpl.role,
+          accountStatus: existingOverride?.accountStatus || seededTmpl.accountStatus || 'active',
+          passwordHash,
+        });
+        const nextUsers = [
+          resolvedUser,
+          ...registeredUsers.filter((u) => u.userId.trim().toLowerCase() !== seededTmpl.userId.toLowerCase()),
+        ];
+        setRegisteredUsers(nextUsers);
+        persistLocal('registered_users', nextUsers);
+        return stripPlaintextPassword(resolvedUser);
       }
     }
 
@@ -3274,7 +3926,7 @@ const App: React.FC = () => {
     setAuditLogs(nextLocal);
     safeLocalSet('db_audit_logs', nextLocal);
 
-    if (isCloudTeacher && firebaseUser?.emailVerified) {
+    if ((isCloudTeacher || isCloudAccountant) && firebaseUser?.emailVerified) {
       try {
         await setDoc(doc(db, 'audit_logs', id), {
           id,
@@ -3299,7 +3951,9 @@ const App: React.FC = () => {
     uid: string,
     role: BaseUserRole,
     assignedClass?: string,
-    designation?: string
+    designation?: string,
+    accountStatus?: AccountStatus,
+    department?: string
   ) => {
     if (!isCloudAdmin) return;
     const safeUid = sanitizeFirestoreId(uid);
@@ -3310,6 +3964,8 @@ const App: React.FC = () => {
         role,
         ...(assignedClass !== undefined ? { assignedClass: assignedClass.slice(0, 16) } : {}),
         ...(designation !== undefined ? { designation: designation.slice(0, 150) } : {}),
+        ...(accountStatus !== undefined ? { accountStatus } : {}),
+        ...(department !== undefined ? { department: department.slice(0, 100) } : {}),
         updatedAt: serverTimestamp(),
       });
 
@@ -3331,12 +3987,110 @@ const App: React.FC = () => {
         'ROLE_CHANGED',
         'users',
         safeUid,
-        `Updated user ${targetUser?.email || safeUid} role to ${role}${assignedClass ? ` (Class ${assignedClass})` : ''}${designation ? ` • ${designation}` : ''}`
+        `Updated user ${targetUser?.email || safeUid} role to ${role}${accountStatus ? ` [${accountStatus}]` : ''}${assignedClass ? ` (Class ${assignedClass})` : ''}`
       );
       setDbStatus('synced');
     } catch (err) {
       safeListenerError(err, OperationType.UPDATE, `users/${uid}`);
     }
+  };
+
+  const updateCloudUserStatus = async (uid: string, accountStatus: AccountStatus) => {
+    if (!isCloudAdmin) return;
+    const safeUid = sanitizeFirestoreId(uid);
+    const targetUser = cloudUsers.find((cu) => cu.uid === uid || cu.uid === safeUid);
+    try {
+      setDbStatus('syncing');
+      await updateDoc(doc(db, 'users', safeUid), {
+        accountStatus,
+        updatedAt: serverTimestamp(),
+      });
+      await logAuditEvent(
+        'ACCOUNT_STATUS_CHANGED',
+        'users',
+        safeUid,
+        `Set cloud user ${targetUser?.email || safeUid} status to ${accountStatus}`
+      );
+      setDbStatus('synced');
+    } catch (err) {
+      safeListenerError(err, OperationType.UPDATE, `users/${uid}`);
+    }
+  };
+
+  const manageLocalUserAccount = async (payload: {
+    mode: 'create' | 'edit';
+    userId: string;
+    name: string;
+    role: BaseUserRole;
+    email?: string;
+    phone?: string;
+    designation?: string;
+    department?: string;
+    assignedClass?: string;
+    accountStatus?: AccountStatus;
+    password?: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    const cleanId = payload.userId.trim();
+    if (!cleanId || payload.role === 'admin' || cleanId.toLowerCase() === 'admin') {
+      return {
+        ok: false,
+        error: lang === 'bn' ? 'সুপার অ্যাডমিন শুধুমাত্র Firebase থেকে নির্ধারিত হয়।' : 'Super Admin accounts must be managed via Firebase.',
+      };
+    }
+    if (payload.mode === 'create') {
+      if (registeredUsers.some((u) => u.userId.toLowerCase() === cleanId.toLowerCase())) {
+        return { ok: false, error: lang === 'bn' ? 'এই ইউজার আইডি ইতিমধ্যে বিদ্যমান।' : 'User ID already exists.' };
+      }
+      const passwordHash = await hashPassword((payload.password || '123456').trim() || '123456');
+      const created: AuthUser = normalizeAuthUserRecord({
+        userId: cleanId,
+        name: payload.name.trim() || cleanId,
+        role: payload.role,
+        accountStatus: payload.accountStatus || 'active',
+        ...(payload.email ? { email: payload.email.trim() } : {}),
+        ...(payload.phone ? { phone: payload.phone.trim() } : {}),
+        ...(payload.designation ? { designation: payload.designation.trim() } : {}),
+        ...(payload.department ? { department: payload.department.trim() } : {}),
+        ...(payload.assignedClass ? { assignedClass: payload.assignedClass.trim() } : {}),
+        passwordHash,
+      });
+      const next = [created, ...registeredUsers];
+      setRegisteredUsers(next);
+      persistLocal('registered_users', next);
+      await logAuditEvent('ACCOUNT_STATUS_CHANGED', 'registered_users', cleanId, `Created local ${payload.role} account (${cleanId})`);
+      return { ok: true };
+    }
+
+    const existing = registeredUsers.find((u) => u.userId.toLowerCase() === cleanId.toLowerCase());
+    if (!existing) {
+      return { ok: false, error: lang === 'bn' ? 'ইউজার পাওয়া যায়নি।' : 'User not found.' };
+    }
+    const nextHash =
+      payload.password && payload.password.trim().length > 0
+        ? await hashPassword(payload.password.trim())
+        : existing.passwordHash;
+    const updatedUser: AuthUser = normalizeAuthUserRecord({
+      ...existing,
+      name: payload.name.trim() || existing.name,
+      role: payload.role,
+      accountStatus: payload.accountStatus || existing.accountStatus || 'active',
+      email: payload.email !== undefined ? payload.email.trim() || undefined : existing.email,
+      phone: payload.phone !== undefined ? payload.phone.trim() || undefined : existing.phone,
+      designation: payload.designation !== undefined ? payload.designation.trim() || undefined : existing.designation,
+      department: payload.department !== undefined ? payload.department.trim() || undefined : existing.department,
+      assignedClass: payload.assignedClass !== undefined ? payload.assignedClass.trim() || undefined : existing.assignedClass,
+      ...(nextHash ? { passwordHash: nextHash } : {}),
+    });
+    const next = registeredUsers.map((u) => (u.userId.toLowerCase() === cleanId.toLowerCase() ? updatedUser : u));
+    setRegisteredUsers(next);
+    persistLocal('registered_users', next);
+    if (user?.userId.toLowerCase() === cleanId.toLowerCase()) {
+      const cleanSession = stripPlaintextPassword(updatedUser);
+      setUser(cleanSession);
+      safeLocalSet('school_user', cleanSession);
+    }
+    await logAuditEvent('ACCOUNT_STATUS_CHANGED', 'registered_users', cleanId, `Updated user ${cleanId} (${payload.role}, ${updatedUser.accountStatus || 'active'})`);
+    return { ok: true };
   };
 
   const STORAGE_KEY_BY_COL: Record<string, string> = {
@@ -3360,6 +4114,24 @@ const App: React.FC = () => {
     studentLeaves: 'db_student_leaves',
     fee_records: 'db_fee_records',
     portal_notifications: 'db_portal_notifications',
+    academic_sessions: 'db_academic_sessions',
+    staff: 'db_staff',
+    teacher_attendance: 'db_teacher_attendance',
+    disciplinary_records: 'db_disciplinary_records',
+    expenses: 'db_expenses',
+    salaries: 'db_salaries',
+    fee_structures: 'db_fee_structures',
+    certificates: 'db_certificates',
+    meeting_requests: 'db_meeting_requests',
+  };
+
+  type SyncAccess = boolean | 'admin' | 'headmaster' | 'accountant' | 'teacher';
+  const canSyncForAccess = (access: SyncAccess): boolean => {
+    if (access === 'admin' || access === false) return isCloudAdmin;
+    if (access === 'headmaster') return isCloudHeadmaster;
+    if (access === 'accountant') return isCloudAccountant;
+    if (access === 'teacher' || access === true) return isCloudTeacher;
+    return false;
   };
 
   // Cloud + Local CRUD helpers
@@ -3368,9 +4140,9 @@ const App: React.FC = () => {
     id: string,
     payload: Record<string, unknown>,
     isUpdate: boolean,
-    allowTeacher = false
+    allowTeacher: SyncAccess = false
   ): Promise<boolean> => {
-    if (allowTeacher ? !isCloudTeacher : !isCloudAdmin) return false;
+    if (!canSyncForAccess(allowTeacher)) return false;
     setDbStatus('syncing');
     const docRef = doc(db, collectionName, id);
     try {
@@ -3390,8 +4162,12 @@ const App: React.FC = () => {
     }
   };
 
-  const syncDocDelete = async (collectionName: string, id: string, allowTeacher = false): Promise<boolean> => {
-    if (allowTeacher ? !isCloudTeacher : !isCloudAdmin) return false;
+  const syncDocDelete = async (
+    collectionName: string,
+    id: string,
+    allowTeacher: SyncAccess = false
+  ): Promise<boolean> => {
+    if (!canSyncForAccess(allowTeacher)) return false;
     setDbStatus('syncing');
     try {
       await deleteDoc(doc(db, collectionName, id));
@@ -4245,7 +5021,8 @@ const App: React.FC = () => {
         ...(i.category ? { category: i.category.slice(0, 32) } : {}),
         isPublic: true,
       },
-      false
+      false,
+      'headmaster'
     );
   };
 
@@ -4267,7 +5044,8 @@ const App: React.FC = () => {
         ...(i.category ? { category: i.category.slice(0, 32) } : {}),
         isPublic: true,
       },
-      true
+      true,
+      'headmaster'
     );
   };
 
@@ -4296,7 +5074,8 @@ const App: React.FC = () => {
         type: h.type || 'National',
         isPublic: true,
       },
-      false
+      false,
+      'headmaster'
     );
   };
 
@@ -4316,7 +5095,8 @@ const App: React.FC = () => {
         type: h.type || 'National',
         isPublic: true,
       },
-      true
+      true,
+      'headmaster'
     );
   };
 
@@ -4324,7 +5104,7 @@ const App: React.FC = () => {
     const updated = holidays.filter((h) => h.id !== id);
     setHolidays(updated);
     persistLocal('db_holidays', updated);
-    void syncDocDelete('holidays', sanitizeFirestoreId(id));
+    void syncDocDelete('holidays', sanitizeFirestoreId(id), 'headmaster');
   };
 
   // School & Head Teacher Settings
@@ -4439,10 +5219,20 @@ const App: React.FC = () => {
     }
   };
 
-  const updateAdmissionStatus = async (appId: string, status: 'pending' | 'approved' | 'rejected') => {
+  const updateAdmissionStatus = async (
+    appId: string,
+    status: 'pending' | 'approved' | 'rejected',
+    documentVerified?: boolean
+  ) => {
     const cleanId = sanitizeFirestoreId(appId);
     const targetApp = admissions.find((a) => a.appId === appId || a.appId === cleanId);
-    const updated = admissions.map((a) => (a.appId === appId ? { ...a, status } : a));
+    const verifier = (user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const nextDocVerified = documentVerified !== undefined ? documentVerified : (targetApp?.documentVerified ?? (status === 'approved'));
+    const updated = admissions.map((a) =>
+      a.appId === appId
+        ? { ...a, status, documentVerified: nextDocVerified, verifiedBy: verifier }
+        : a
+    );
     setAdmissions(updated);
     persistLocal('admission_applications', updated);
 
@@ -4485,18 +5275,24 @@ const App: React.FC = () => {
           registrationNo: buildStudentRegistrationNo(normalizedClassId, nextRoll, yearStr),
           cardIssueDate: todayIso,
           cardValidUpto: `${yearStr}-12-31`,
+          documentApproved: nextDocVerified,
         });
       }
     }
 
-    if (!isCloudAdmin) return;
+    if (!isCloudHeadmaster) return;
     try {
       setDbStatus('syncing');
       const batch = writeBatch(db);
       const admRef = doc(db, 'admissions', cleanId);
       const admSnap = await getDoc(admRef);
       if (admSnap.exists()) {
-        batch.update(admRef, { status, updatedAt: serverTimestamp() });
+        batch.update(admRef, {
+          status,
+          documentVerified: nextDocVerified,
+          verifiedBy: verifier,
+          updatedAt: serverTimestamp(),
+        });
       } else if (targetApp) {
         batch.set(admRef, {
           appId: cleanId,
@@ -4509,6 +5305,8 @@ const App: React.FC = () => {
           birthDate: (targetApp.birthDate && targetApp.birthDate.length >= 4 ? targetApp.birthDate : '2012-01-01').slice(0, 32),
           address: (targetApp.address && targetApp.address.length >= 2 ? targetApp.address : 'Rani Bazar').slice(0, 400),
           status,
+          documentVerified: nextDocVerified,
+          verifiedBy: verifier,
           submittedDate: (targetApp.submittedDate || new Date().toLocaleDateString()).slice(0, 40),
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -4910,10 +5708,10 @@ const App: React.FC = () => {
     const id = sanitizeFirestoreId(record.id);
     const clean: AttendanceRecord = { ...record, id, isPublished: record.isPublished ?? true };
 
-    const isAdminActor = isCloudAdmin || user?.role === 'admin';
+    const isAdminActor = isCloudHeadmaster || user?.role === 'admin' || user?.role === 'headmaster';
     if (!isAdminActor) {
       if (user?.role !== 'teacher') {
-        console.warn('Attendance denied: only Class Teacher or Admin can record attendance.');
+        console.warn('Attendance denied: only Class Teacher, Headmaster, or Admin can record attendance.');
         return;
       }
       const matchedTeacher = findMatchingTeacher(teachers, user);
@@ -5167,10 +5965,13 @@ const App: React.FC = () => {
   const saveExamMark = (mark: ExamMark) => {
     const id = sanitizeFirestoreId(mark.id);
     const allowedUids = resolveAllowedUids(mark.classId, mark.roll);
+    const isApprover = user?.role === 'admin' || user?.role === 'headmaster' || isCloudHeadmaster;
+    const approvalStatus: ApprovalStatus = mark.approvalStatus || (isApprover ? 'approved' : 'pending');
     const clean: ExamMark = {
       ...mark,
       id,
-      isPublished: mark.isPublished ?? true,
+      approvalStatus,
+      isPublished: mark.isPublished ?? (approvalStatus === 'approved'),
       ...(allowedUids.length > 0 ? { allowedUids } : {}),
     };
     const exists = examMarks.some((m) => m.id === id);
@@ -5192,6 +5993,9 @@ const App: React.FC = () => {
         obtainedMarks: clean.obtainedMarks,
         grade: clean.grade.slice(0, 8),
         enteredBy: clean.enteredBy.slice(0, 150),
+        approvalStatus: clean.approvalStatus,
+        ...(clean.approvedBy ? { approvedBy: clean.approvedBy.slice(0, 150) } : {}),
+        ...(clean.approvedAt ? { approvedAt: clean.approvedAt.slice(0, 40) } : {}),
         ...(allowedUids.length > 0 ? { allowedUids } : {}),
         isPublished: clean.isPublished,
       },
@@ -5362,13 +6166,16 @@ const App: React.FC = () => {
     options?: { autoUpdateYearFinalRoll?: boolean }
   ): { savedCount: number; updatedRolls: MeritRankEntry[] } => {
     let next = [...examMarks];
+    const isApprover = user?.role === 'admin' || user?.role === 'headmaster' || isCloudHeadmaster;
     marks.forEach((mark) => {
       const id = sanitizeFirestoreId(mark.id);
       const allowedUids = resolveAllowedUids(mark.classId, mark.roll);
+      const approvalStatus: ApprovalStatus = mark.approvalStatus || (isApprover ? 'approved' : 'pending');
       const clean: ExamMark = {
         ...mark,
         id,
-        isPublished: mark.isPublished ?? true,
+        approvalStatus,
+        isPublished: mark.isPublished ?? (approvalStatus === 'approved'),
         ...(allowedUids.length > 0 ? { allowedUids } : {}),
       };
       const idx = next.findIndex((m) => m.id === id);
@@ -5389,6 +6196,9 @@ const App: React.FC = () => {
           obtainedMarks: clean.obtainedMarks,
           grade: clean.grade.slice(0, 8),
           enteredBy: clean.enteredBy.slice(0, 150),
+          approvalStatus: clean.approvalStatus,
+          ...(clean.approvedBy ? { approvedBy: clean.approvedBy.slice(0, 150) } : {}),
+          ...(clean.approvedAt ? { approvedAt: clean.approvedAt.slice(0, 40) } : {}),
           ...(allowedUids.length > 0 ? { allowedUids } : {}),
           isPublished: clean.isPublished,
         },
@@ -5530,7 +6340,9 @@ const App: React.FC = () => {
   // Exam Routines
   const addExamRoutine = (item: ExamRoutineItem) => {
     const id = sanitizeFirestoreId(item.id);
-    const clean: ExamRoutineItem = { ...item, id, isPublic: true };
+    const isApprover = user?.role === 'admin' || user?.role === 'headmaster' || isCloudHeadmaster;
+    const approvalStatus: ApprovalStatus = item.approvalStatus || (isApprover ? 'approved' : 'pending');
+    const clean: ExamRoutineItem = { ...item, id, approvalStatus, isPublic: true };
     const updated = [...examRoutines, clean];
     setExamRoutines(updated);
     persistLocal('db_exam_routines', updated);
@@ -5545,6 +6357,9 @@ const App: React.FC = () => {
         date: clean.date.slice(0, 32),
         time: clean.time.slice(0, 64),
         ...(clean.room ? { room: clean.room.slice(0, 64) } : {}),
+        approvalStatus,
+        ...(clean.approvedBy ? { approvedBy: clean.approvedBy.slice(0, 150) } : {}),
+        ...(clean.approvedAt ? { approvedAt: clean.approvedAt.slice(0, 40) } : {}),
         isPublic: true,
       },
       false,
@@ -5606,7 +6421,7 @@ const App: React.FC = () => {
     logAuditEvent('ROUTINE_UPDATED', 'classRoutines', 'all', 'Reset weekly class routines to default template');
   };
 
-  // Subjects
+  // Subjects (Headmaster + Super Admin manage)
   const addSubject = (sub: SchoolSubject) => {
     const id = sanitizeFirestoreId(sub.id);
     const clean: SchoolSubject = {
@@ -5630,7 +6445,8 @@ const App: React.FC = () => {
         ...(clean.teacherName ? { teacherName: clean.teacherName.slice(0, 150) } : {}),
         isPublic: true,
       },
-      false
+      false,
+      'headmaster'
     );
   };
 
@@ -5654,7 +6470,7 @@ const App: React.FC = () => {
     const updated = [...subjects.map((s) => ({ ...s, group: inferSubjectStudyGroup(s.classId, s.code, s.name?.en, s.group) })), ...missing];
     setSubjects(updated);
     persistLocal('db_subjects', updated);
-    if (isCloudAdmin && missing.length > 0) {
+    if (isCloudHeadmaster && missing.length > 0) {
       missing.forEach((clean) => {
         const id = sanitizeFirestoreId(clean.id);
         void syncDocUpsert(
@@ -5669,7 +6485,8 @@ const App: React.FC = () => {
             ...(clean.teacherName ? { teacherName: clean.teacherName.slice(0, 150) } : {}),
             isPublic: true,
           },
-          false
+          false,
+          'headmaster'
         );
       });
     }
@@ -5971,7 +6788,7 @@ const App: React.FC = () => {
     const updated = alumni.map((a) => (a.id === id ? { ...a, status, isPublic } : a));
     setAlumni(updated);
     persistLocal('db_alumni', updated);
-    if (!isCloudAdmin) return;
+    if (!isCloudHeadmaster) return;
     try {
       setDbStatus('syncing');
       const ref = doc(db, 'alumni', cleanId);
@@ -6057,7 +6874,7 @@ const App: React.FC = () => {
     );
     setTeacherLeaves(updated);
     persistLocal('db_teacher_leaves', updated);
-    if (!isCloudAdmin) return;
+    if (!isCloudHeadmaster) return;
     try {
       setDbStatus('syncing');
       const ref = doc(db, 'teacherLeaves', cleanId);
@@ -6190,16 +7007,18 @@ const App: React.FC = () => {
     syncDocDelete('studentLeaves', sanitizeFirestoreId(id), true);
   };
 
-  // Phase 3: Fee & Payment Ledger (Zero-Trust allowedUids isolated per student/parent)
+  // Phase 3: Fee & Payment Ledger (Accountant, Staff & Isolated per-student access)
   const addFeeRecord = (fee: FeeRecord) => {
     const id = sanitizeFirestoreId(fee.id);
     const allowedUids = resolveAllowedUids(fee.classId, fee.roll);
     const safeAmount = Math.max(0, Math.min(500000, Number(fee.amount) || 0));
+    const safeDiscount = Math.max(0, Math.min(safeAmount, Number(fee.discountAmount) || 0));
     const safePaid = Math.max(0, Math.min(safeAmount, Number(fee.paidAmount) || 0));
+    const netDue = Math.max(0, safeAmount - safeDiscount);
     const computedStatus: FeeRecord['status'] =
       fee.status === 'waived'
         ? 'waived'
-        : safePaid >= safeAmount && safeAmount > 0
+        : safePaid >= netDue && netDue > 0
         ? 'paid'
         : safePaid > 0
         ? 'partial'
@@ -6209,8 +7028,10 @@ const App: React.FC = () => {
       id,
       studentId: sanitizeFirestoreId(fee.studentId || `st-${fee.classId}-${fee.roll}`),
       amount: safeAmount,
+      ...(safeDiscount > 0 ? { discountAmount: safeDiscount } : {}),
       paidAmount: safePaid,
       status: computedStatus,
+      verificationStatus: fee.verificationStatus || (computedStatus === 'paid' ? 'verified' : 'pending'),
       ...(computedStatus === 'paid' && !fee.receiptNo
         ? { receiptNo: `RBMB-${Date.now().toString().slice(-6)}` }
         : {}),
@@ -6237,17 +7058,22 @@ const App: React.FC = () => {
         category: clean.category,
         ...(clean.billingMonth ? { billingMonth: clean.billingMonth.slice(0, 64) } : {}),
         amount: clean.amount,
+        ...(safeDiscount > 0 ? { discountAmount: safeDiscount } : {}),
+        ...(clean.discountReason ? { discountReason: clean.discountReason.slice(0, 200) } : {}),
         paidAmount: clean.paidAmount,
         dueDate: clean.dueDate.slice(0, 32),
         status: clean.status,
         ...(clean.paymentMethod ? { paymentMethod: clean.paymentMethod } : {}),
+        ...(clean.transactionRef ? { transactionRef: clean.transactionRef.slice(0, 100) } : {}),
+        ...(clean.verificationStatus ? { verificationStatus: clean.verificationStatus } : {}),
+        ...(clean.verifiedBy ? { verifiedBy: clean.verifiedBy.slice(0, 150) } : {}),
         ...(clean.receiptNo ? { receiptNo: clean.receiptNo.slice(0, 64) } : {}),
         ...(clean.paidDate ? { paidDate: clean.paidDate.slice(0, 32) } : {}),
         recordedBy: clean.recordedBy.slice(0, 150),
         ...(allowedUids.length > 0 ? { allowedUids } : {}),
       },
       false,
-      true
+      isCloudAccountant ? 'accountant' : 'teacher'
     );
 
     logAuditEvent(
@@ -6269,7 +7095,7 @@ const App: React.FC = () => {
     const classStudents = students.filter((s) => s.classId === payload.classId);
     if (classStudents.length === 0) return 0;
 
-    const recorder = (user?.name || firebaseUser?.displayName || 'Office').slice(0, 150);
+    const recorder = (user?.name || firebaseUser?.displayName || 'Accounts Office').slice(0, 150);
     const safeAmount = Math.max(0, Math.min(500000, Number(payload.amount) || 0));
     const batchTs = Date.now();
     const created: FeeRecord[] = classStudents.map((st, idx) => {
@@ -6297,7 +7123,7 @@ const App: React.FC = () => {
     setFeeRecords(updated);
     persistLocal('db_fee_records', updated);
 
-    if (isCloudTeacher) {
+    if (isCloudAccountant || isCloudTeacher) {
       (async () => {
         try {
           setDbStatus('syncing');
@@ -6343,23 +7169,39 @@ const App: React.FC = () => {
     id: string,
     paidAmount: number,
     paymentMethod: PaymentMethod,
-    receiptNo?: string
+    receiptNo?: string,
+    opts?: {
+      discountAmount?: number;
+      discountReason?: string;
+      transactionRef?: string;
+      verificationStatus?: 'pending' | 'verified' | 'rejected';
+    }
   ) => {
     const target = feeRecords.find((f) => f.id === id);
     if (!target) return;
 
+    const safeDiscount = Math.max(0, Math.min(target.amount, Number(opts?.discountAmount ?? target.discountAmount ?? 0) || 0));
+    const netTarget = Math.max(0, target.amount - safeDiscount);
     const safePaid = Math.max(0, Math.min(target.amount, Number(paidAmount) || 0));
     const nextStatus: FeeRecord['status'] =
-      safePaid >= target.amount && target.amount > 0 ? 'paid' : safePaid > 0 ? 'partial' : 'pending';
+      safePaid >= netTarget && netTarget > 0 ? 'paid' : safePaid > 0 ? 'partial' : safeDiscount >= target.amount && target.amount > 0 ? 'waived' : 'pending';
     const nextReceipt = (receiptNo || target.receiptNo || `RBMB-${Date.now().toString().slice(-6)}`).slice(0, 64);
     const nextPaidDate = getDhakaTodayISO();
     const recorder = (user?.name || firebaseUser?.displayName || target.recordedBy).slice(0, 150);
+    const nextVerif = opts?.verificationStatus || target.verificationStatus || (paymentMethod === 'Cash' ? 'verified' : 'pending');
+    const nextReason = (opts?.discountReason ?? target.discountReason ?? '').trim().slice(0, 200);
+    const nextTxRef = (opts?.transactionRef ?? target.transactionRef ?? '').trim().slice(0, 100);
 
     const updated = feeRecords.map((f) =>
       f.id === id
         ? {
             ...f,
             paidAmount: safePaid,
+            ...(safeDiscount > 0 ? { discountAmount: safeDiscount } : {}),
+            ...(nextReason ? { discountReason: nextReason } : {}),
+            ...(nextTxRef ? { transactionRef: nextTxRef } : {}),
+            verificationStatus: nextVerif,
+            ...(nextVerif === 'verified' ? { verifiedBy: recorder } : {}),
             status: nextStatus,
             paymentMethod,
             receiptNo: nextReceipt,
@@ -6371,7 +7213,7 @@ const App: React.FC = () => {
     setFeeRecords(updated);
     persistLocal('db_fee_records', updated);
 
-    if (isCloudTeacher) {
+    if (isCloudAccountant || isCloudTeacher) {
       const cleanId = sanitizeFirestoreId(id);
       const allowedUids = resolveAllowedUids(target.classId, target.roll);
       await syncDocUpsert(
@@ -6387,17 +7229,22 @@ const App: React.FC = () => {
           category: target.category,
           ...(target.billingMonth ? { billingMonth: target.billingMonth.slice(0, 64) } : {}),
           amount: target.amount,
+          ...(safeDiscount > 0 ? { discountAmount: safeDiscount } : {}),
+          ...(nextReason ? { discountReason: nextReason } : {}),
           paidAmount: safePaid,
           dueDate: target.dueDate.slice(0, 32),
           status: nextStatus,
           paymentMethod,
+          ...(nextTxRef ? { transactionRef: nextTxRef } : {}),
+          verificationStatus: nextVerif,
+          ...(nextVerif === 'verified' ? { verifiedBy: recorder } : {}),
           receiptNo: nextReceipt,
           paidDate: nextPaidDate,
           recordedBy: recorder,
           ...(allowedUids.length > 0 ? { allowedUids } : {}),
         },
         true,
-        true
+        isCloudAccountant ? 'accountant' : 'teacher'
       );
     }
 
@@ -6407,6 +7254,45 @@ const App: React.FC = () => {
       id,
       `Recorded payment BDT ${safePaid} (${paymentMethod}, Receipt ${nextReceipt}) for ${target.studentName}`
     );
+  };
+
+  const verifyFeePayment = async (id: string, status: 'verified' | 'rejected') => {
+    const target = feeRecords.find((f) => f.id === id);
+    if (!target) return;
+    const verifier = (user?.name || firebaseUser?.displayName || 'Accountant').slice(0, 150);
+    const updated = feeRecords.map((f) =>
+      f.id === id
+        ? { ...f, verificationStatus: status, verifiedBy: verifier }
+        : f
+    );
+    setFeeRecords(updated);
+    persistLocal('db_fee_records', updated);
+    if (isCloudAccountant || isCloudTeacher) {
+      const cleanId = sanitizeFirestoreId(id);
+      await syncDocUpsert(
+        'fee_records',
+        cleanId,
+        {
+          id: cleanId,
+          studentId: sanitizeFirestoreId(target.studentId),
+          studentName: target.studentName.slice(0, 150),
+          classId: target.classId,
+          roll: target.roll.slice(0, 20),
+          title: target.title.slice(0, 200),
+          category: target.category,
+          amount: target.amount,
+          paidAmount: target.paidAmount,
+          dueDate: target.dueDate.slice(0, 32),
+          status: target.status,
+          verificationStatus: status,
+          verifiedBy: verifier,
+          recordedBy: target.recordedBy.slice(0, 150),
+        },
+        true,
+        isCloudAccountant ? 'accountant' : 'teacher'
+      );
+    }
+    await logAuditEvent('FEE_UPDATED', 'fee_records', id, `Payment ${status} for ${target.studentName} (${target.receiptNo || id})`);
   };
 
   const markFeeWaived = async (id: string) => {
@@ -6419,7 +7305,7 @@ const App: React.FC = () => {
     setFeeRecords(updated);
     persistLocal('db_fee_records', updated);
 
-    if (isCloudTeacher) {
+    if (isCloudAccountant || isCloudTeacher) {
       const cleanId = sanitizeFirestoreId(id);
       const allowedUids = resolveAllowedUids(target.classId, target.roll);
       await syncDocUpsert(
@@ -6445,7 +7331,7 @@ const App: React.FC = () => {
           ...(allowedUids.length > 0 ? { allowedUids } : {}),
         },
         true,
-        true
+        isCloudAccountant ? 'accountant' : 'teacher'
       );
     }
 
@@ -6456,7 +7342,7 @@ const App: React.FC = () => {
     const updated = feeRecords.filter((f) => f.id !== id);
     setFeeRecords(updated);
     persistLocal('db_fee_records', updated);
-    syncDocDelete('fee_records', sanitizeFirestoreId(id), true);
+    syncDocDelete('fee_records', sanitizeFirestoreId(id), 'accountant');
     logAuditEvent('FEE_DELETED', 'fee_records', id, `Deleted fee record ${id}`);
   };
 
@@ -6474,7 +7360,7 @@ const App: React.FC = () => {
     setPortalNotifications(updated);
     persistLocal('db_portal_notifications', updated);
 
-    if (isCloudTeacher) {
+    if (isCloudTeacher || isCloudAccountant) {
       try {
         setDbStatus('syncing');
         await setDoc(doc(db, 'portal_notifications', id), {
@@ -6506,7 +7392,905 @@ const App: React.FC = () => {
     const updated = portalNotifications.filter((n) => n.id !== id);
     setPortalNotifications(updated);
     persistLocal('db_portal_notifications', updated);
-    syncDocDelete('portal_notifications', sanitizeFirestoreId(id), true);
+    syncDocDelete('portal_notifications', sanitizeFirestoreId(id), isCloudAccountant ? 'accountant' : 'teacher');
+  };
+
+  // Phase 4: Enterprise 6-Role ERP Workflows
+  const approveExamMarksBatch = async (classId: string, examTerm: string, status: ApprovalStatus) => {
+    const approver = (user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const approvedAt = getDhakaTodayISO();
+    const targets = examMarks.filter((m) => m.classId === classId && m.examTerm === examTerm);
+    if (targets.length === 0) return;
+
+    const updated = examMarks.map((m) =>
+      m.classId === classId && m.examTerm === examTerm
+        ? {
+            ...m,
+            approvalStatus: status,
+            approvedBy: approver,
+            approvedAt,
+            isPublished: status === 'approved',
+          }
+        : m
+    );
+    setExamMarks(updated);
+    persistLocal('db_exam_marks', updated);
+
+    if (isCloudHeadmaster) {
+      try {
+        setDbStatus('syncing');
+        const batch = writeBatch(db);
+        targets.forEach((tMark) => {
+          const cid = sanitizeFirestoreId(tMark.id);
+          batch.update(doc(db, 'examMarks', cid), {
+            approvalStatus: status,
+            approvedBy: approver,
+            approvedAt,
+            isPublished: status === 'approved',
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.UPDATE, 'examMarks');
+      }
+    }
+
+    await logAuditEvent(
+      'RESULT_APPROVED',
+      'examMarks',
+      `${classId}_${examTerm}`,
+      `${status.toUpperCase()} ${targets.length} marks for Class ${classId} (${examTerm})`
+    );
+  };
+
+  const approveExamRoutinesBatch = async (ids: string[], status: ApprovalStatus) => {
+    const approver = (user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const approvedAt = getDhakaTodayISO();
+    const idSet = new Set(ids);
+    const updated = examRoutines.map((r) =>
+      idSet.has(r.id) ? { ...r, approvalStatus: status, approvedBy: approver, approvedAt } : r
+    );
+    setExamRoutines(updated);
+    persistLocal('db_exam_routines', updated);
+
+    if (isCloudHeadmaster) {
+      try {
+        setDbStatus('syncing');
+        const batch = writeBatch(db);
+        ids.forEach((rawId) => {
+          batch.update(doc(db, 'examRoutines', sanitizeFirestoreId(rawId)), {
+            approvalStatus: status,
+            approvedBy: approver,
+            approvedAt,
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.UPDATE, 'examRoutines');
+      }
+    }
+
+    await logAuditEvent(
+      'EXAM_SCHEDULE_APPROVED',
+      'examRoutines',
+      ids[0] || 'batch',
+      `${status.toUpperCase()} ${ids.length} exam schedule entries`
+    );
+  };
+
+  const toggleAdmitCardApproval = (studentIds: string[], approved: boolean, term: string) => {
+    const idSet = new Set(studentIds);
+    const stamp = getDhakaTodayISO();
+    const updated = students.map((st) =>
+      idSet.has(st.id)
+        ? {
+            ...st,
+            admitCardApproved: approved,
+            admitCardTerm: term,
+            admitCardApprovedAt: approved ? stamp : undefined,
+          }
+        : st
+    );
+    setStudents(updated);
+    persistLocal('db_students', updated);
+
+    if (isCloudTeacher) {
+      updated
+        .filter((st) => idSet.has(st.id))
+        .forEach((st) => {
+          const cleanId = sanitizeFirestoreId(st.id);
+          void syncDocUpsert(
+            'students',
+            cleanId,
+            {
+              id: cleanId,
+              roll: st.roll.slice(0, 20),
+              name: st.name.slice(0, 150),
+              classId: st.classId,
+              section: st.section.slice(0, 40),
+              guardianMobile: st.guardianMobile.slice(0, 30),
+              admitCardApproved: approved,
+              admitCardTerm: term.slice(0, 100),
+              ...(approved ? { admitCardApprovedAt: stamp } : {}),
+            },
+            true,
+            true
+          );
+        });
+    }
+  };
+
+  const saveAcademicSession = async (session: AcademicSession) => {
+    const id = sanitizeFirestoreId(session.id);
+    const clean: AcademicSession = {
+      ...session,
+      id,
+      name: session.name.trim().slice(0, 100),
+      startDate: session.startDate.slice(0, 32),
+      endDate: session.endDate.slice(0, 32),
+      isPublic: session.isPublic ?? true,
+    };
+    const exists = academicSessions.some((s) => s.id === id);
+    let updated = exists
+      ? academicSessions.map((s) => (s.id === id ? clean : s))
+      : [clean, ...academicSessions];
+    if (clean.isCurrent) {
+      updated = updated.map((s) => ({ ...s, isCurrent: s.id === id }));
+    }
+    setAcademicSessions(updated);
+    persistLocal('db_academic_sessions', updated);
+
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'academic_sessions',
+        id,
+        {
+          id,
+          name: clean.name,
+          startDate: clean.startDate,
+          endDate: clean.endDate,
+          isCurrent: clean.isCurrent,
+          status: clean.status,
+          isPublic: clean.isPublic,
+        },
+        exists,
+        'headmaster'
+      );
+    }
+    await logAuditEvent('SESSION_UPDATED', 'academic_sessions', id, `Saved academic session ${clean.name}`);
+  };
+
+  const setCurrentAcademicSession = async (id: string) => {
+    const cleanId = sanitizeFirestoreId(id);
+    const target = academicSessions.find((s) => s.id === cleanId || s.id === id);
+    if (!target) return;
+    const updated = academicSessions.map((s) => ({
+      ...s,
+      isCurrent: s.id === target.id,
+      status: s.id === target.id ? ('active' as const) : s.status === 'active' ? ('archived' as const) : s.status,
+    }));
+    setAcademicSessions(updated);
+    persistLocal('db_academic_sessions', updated);
+    if (isCloudHeadmaster) {
+      try {
+        setDbStatus('syncing');
+        const batch = writeBatch(db);
+        updated.forEach((s) => {
+          batch.set(
+            doc(db, 'academic_sessions', sanitizeFirestoreId(s.id)),
+            {
+              id: sanitizeFirestoreId(s.id),
+              name: s.name.slice(0, 100),
+              startDate: s.startDate.slice(0, 32),
+              endDate: s.endDate.slice(0, 32),
+              isCurrent: s.isCurrent,
+              status: s.status,
+              isPublic: s.isPublic ?? true,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        });
+        await batch.commit();
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.UPDATE, `academic_sessions/${cleanId}`);
+      }
+    }
+    await logAuditEvent('SESSION_UPDATED', 'academic_sessions', cleanId, `Activated session ${target.name}`);
+  };
+
+  const deleteAcademicSession = (id: string) => {
+    const updated = academicSessions.filter((s) => s.id !== id);
+    setAcademicSessions(updated);
+    persistLocal('db_academic_sessions', updated);
+    void syncDocDelete('academic_sessions', sanitizeFirestoreId(id));
+  };
+
+  const addStaffMember = async (member: StaffMember) => {
+    const id = sanitizeFirestoreId(member.id);
+    const safePhoto = clampImageString(member.photo);
+    const phone = member.phone && member.phone.trim().length >= 6 ? member.phone.trim() : '01700000000';
+    const clean: StaffMember = {
+      ...member,
+      id,
+      phone,
+      monthlySalary: Math.max(0, Math.min(1000000, Number(member.monthlySalary) || 0)),
+      ...(safePhoto ? { photo: safePhoto } : {}),
+    };
+    const updated = [clean, ...staffMembers];
+    setStaffMembers(updated);
+    persistLocal('db_staff', updated);
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'staff',
+        id,
+        {
+          id,
+          staffCode: clean.staffCode.slice(0, 40),
+          name: safeLoc(clean.name, 'কর্মচারী', 'Staff Member', 200),
+          roleTitle: safeLoc(clean.roleTitle, 'সহকারী', 'Staff', 200),
+          department: clean.department.slice(0, 100),
+          phone: clean.phone.slice(0, 40),
+          ...(clean.email ? { email: clean.email.slice(0, 150) } : {}),
+          ...(clean.bloodGroup ? { bloodGroup: clean.bloodGroup.slice(0, 16) } : {}),
+          monthlySalary: clean.monthlySalary,
+          joinDate: clean.joinDate.slice(0, 32),
+          ...(clean.cardIssueDate ? { cardIssueDate: clean.cardIssueDate.slice(0, 32) } : {}),
+          ...(clean.cardValidUpto ? { cardValidUpto: clean.cardValidUpto.slice(0, 32) } : {}),
+          ...(safePhoto ? { photo: safePhoto } : {}),
+          status: clean.status,
+        },
+        false,
+        'headmaster'
+      );
+    }
+  };
+
+  const updateStaffMember = async (member: StaffMember) => {
+    const id = sanitizeFirestoreId(member.id);
+    const safePhoto = clampImageString(member.photo);
+    const phone = member.phone && member.phone.trim().length >= 6 ? member.phone.trim() : '01700000000';
+    const clean: StaffMember = {
+      ...member,
+      id,
+      phone,
+      monthlySalary: Math.max(0, Math.min(1000000, Number(member.monthlySalary) || 0)),
+      ...(safePhoto ? { photo: safePhoto } : {}),
+    };
+    const updated = staffMembers.map((s) => (s.id === member.id || s.id === id ? clean : s));
+    setStaffMembers(updated);
+    persistLocal('db_staff', updated);
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'staff',
+        id,
+        {
+          id,
+          staffCode: clean.staffCode.slice(0, 40),
+          name: safeLoc(clean.name, 'কর্মচারী', 'Staff Member', 200),
+          roleTitle: safeLoc(clean.roleTitle, 'সহকারী', 'Staff', 200),
+          department: clean.department.slice(0, 100),
+          phone: clean.phone.slice(0, 40),
+          ...(clean.email ? { email: clean.email.slice(0, 150) } : {}),
+          ...(clean.bloodGroup ? { bloodGroup: clean.bloodGroup.slice(0, 16) } : {}),
+          monthlySalary: clean.monthlySalary,
+          joinDate: clean.joinDate.slice(0, 32),
+          ...(clean.cardIssueDate ? { cardIssueDate: clean.cardIssueDate.slice(0, 32) } : {}),
+          ...(clean.cardValidUpto ? { cardValidUpto: clean.cardValidUpto.slice(0, 32) } : {}),
+          ...(safePhoto ? { photo: safePhoto } : {}),
+          status: clean.status,
+        },
+        true,
+        'headmaster'
+      );
+    }
+  };
+
+  const deleteStaffMember = (id: string) => {
+    const updated = staffMembers.filter((s) => s.id !== id);
+    setStaffMembers(updated);
+    persistLocal('db_staff', updated);
+    void syncDocDelete('staff', sanitizeFirestoreId(id));
+  };
+
+  const saveTeacherAttendance = async (rec: TeacherAttendanceRecord) => {
+    const id = sanitizeFirestoreId(rec.id);
+    const recorder = (rec.recordedBy || user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const clean: TeacherAttendanceRecord = { ...rec, id, personId: sanitizeFirestoreId(rec.personId), recordedBy: recorder };
+    const exists = teacherAttendance.some((r) => r.id === id);
+    const updated = exists ? teacherAttendance.map((r) => (r.id === id ? clean : r)) : [clean, ...teacherAttendance];
+    setTeacherAttendance(updated);
+    persistLocal('db_teacher_attendance', updated);
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'teacher_attendance',
+        id,
+        {
+          id,
+          date: clean.date.slice(0, 32),
+          personId: clean.personId,
+          personName: clean.personName.slice(0, 150),
+          personType: clean.personType,
+          ...(clean.designation ? { designation: clean.designation.slice(0, 150) } : {}),
+          status: clean.status,
+          ...(clean.checkInTime ? { checkInTime: clean.checkInTime.slice(0, 32) } : {}),
+          ...(clean.remarks ? { remarks: clean.remarks.slice(0, 300) } : {}),
+          recordedBy: recorder,
+        },
+        exists,
+        'headmaster'
+      );
+    }
+  };
+
+  const saveTeacherAttendanceBulk = async (recs: TeacherAttendanceRecord[]) => {
+    if (recs.length === 0) return;
+    const recorder = (user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const normalized = recs.map((r) => ({
+      ...r,
+      id: sanitizeFirestoreId(r.id),
+      personId: sanitizeFirestoreId(r.personId),
+      recordedBy: (r.recordedBy || recorder).slice(0, 150),
+    }));
+    const idSet = new Set(normalized.map((r) => r.id));
+    const updated = [...normalized, ...teacherAttendance.filter((r) => !idSet.has(r.id))];
+    setTeacherAttendance(updated);
+    persistLocal('db_teacher_attendance', updated);
+
+    if (isCloudHeadmaster) {
+      try {
+        setDbStatus('syncing');
+        const batch = writeBatch(db);
+        normalized.forEach((clean) => {
+          batch.set(
+            doc(db, 'teacher_attendance', clean.id),
+            {
+              id: clean.id,
+              date: clean.date.slice(0, 32),
+              personId: clean.personId,
+              personName: clean.personName.slice(0, 150),
+              personType: clean.personType,
+              ...(clean.designation ? { designation: clean.designation.slice(0, 150) } : {}),
+              status: clean.status,
+              ...(clean.checkInTime ? { checkInTime: clean.checkInTime.slice(0, 32) } : {}),
+              ...(clean.remarks ? { remarks: clean.remarks.slice(0, 300) } : {}),
+              recordedBy: clean.recordedBy,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            },
+            { merge: true }
+          );
+        });
+        await batch.commit();
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.WRITE, 'teacher_attendance');
+      }
+    }
+  };
+
+  const addDisciplinaryRecord = async (rec: DisciplinaryRecord) => {
+    const id = sanitizeFirestoreId(rec.id);
+    const reporter = (rec.reportedBy || user?.name || firebaseUser?.displayName || 'Teacher').slice(0, 150);
+    const clean: DisciplinaryRecord = {
+      ...rec,
+      id,
+      studentId: sanitizeFirestoreId(rec.studentId),
+      reportedBy: reporter,
+      status: rec.status || 'open',
+    };
+    const updated = [clean, ...disciplinaryRecords];
+    setDisciplinaryRecords(updated);
+    persistLocal('db_disciplinary_records', updated);
+    if (isCloudTeacher) {
+      await syncDocUpsert(
+        'disciplinary_records',
+        id,
+        {
+          id,
+          studentId: clean.studentId,
+          studentName: clean.studentName.slice(0, 150),
+          classId: clean.classId,
+          roll: clean.roll.slice(0, 20),
+          incidentDate: clean.incidentDate.slice(0, 32),
+          category: clean.category,
+          severity: clean.severity,
+          description: clean.description.slice(0, 1500),
+          ...(clean.actionTaken ? { actionTaken: clean.actionTaken.slice(0, 500) } : {}),
+          status: clean.status,
+          reportedBy: reporter,
+        },
+        false,
+        'teacher'
+      );
+    }
+  };
+
+  const updateDisciplinaryRecord = async (id: string, patch: Partial<DisciplinaryRecord>) => {
+    const cleanId = sanitizeFirestoreId(id);
+    const target = disciplinaryRecords.find((d) => d.id === id || d.id === cleanId);
+    if (!target) return;
+    const reviewer = (patch.reviewedBy || user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const merged: DisciplinaryRecord = { ...target, ...patch, id: cleanId, reviewedBy: reviewer };
+    const updated = disciplinaryRecords.map((d) => (d.id === target.id ? merged : d));
+    setDisciplinaryRecords(updated);
+    persistLocal('db_disciplinary_records', updated);
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'disciplinary_records',
+        cleanId,
+        {
+          id: cleanId,
+          studentId: sanitizeFirestoreId(merged.studentId),
+          studentName: merged.studentName.slice(0, 150),
+          classId: merged.classId,
+          roll: merged.roll.slice(0, 20),
+          incidentDate: merged.incidentDate.slice(0, 32),
+          category: merged.category,
+          severity: merged.severity,
+          description: merged.description.slice(0, 1500),
+          ...(merged.actionTaken ? { actionTaken: merged.actionTaken.slice(0, 500) } : {}),
+          status: merged.status,
+          reportedBy: merged.reportedBy.slice(0, 150),
+          reviewedBy: reviewer,
+        },
+        true,
+        'headmaster'
+      );
+    }
+  };
+
+  const deleteDisciplinaryRecord = (id: string) => {
+    const updated = disciplinaryRecords.filter((d) => d.id !== id);
+    setDisciplinaryRecords(updated);
+    persistLocal('db_disciplinary_records', updated);
+    void syncDocDelete('disciplinary_records', sanitizeFirestoreId(id));
+  };
+
+  const addExpense = async (exp: ExpenseRecord) => {
+    const id = sanitizeFirestoreId(exp.id);
+    const recorder = (exp.recordedBy || user?.name || firebaseUser?.displayName || 'Accountant').slice(0, 150);
+    const clean: ExpenseRecord = {
+      ...exp,
+      id,
+      amount: Math.max(0, Math.min(5000000, Number(exp.amount) || 0)),
+      recordedBy: recorder,
+      voucherNo: (exp.voucherNo || `EXP-${Date.now().toString().slice(-6)}`).slice(0, 64),
+    };
+    const updated = [clean, ...expenses];
+    setExpenses(updated);
+    persistLocal('db_expenses', updated);
+    if (isCloudAccountant) {
+      await syncDocUpsert(
+        'expenses',
+        id,
+        {
+          id,
+          title: clean.title.slice(0, 200),
+          category: clean.category,
+          amount: clean.amount,
+          expenseDate: clean.expenseDate.slice(0, 32),
+          ...(clean.vendor ? { vendor: clean.vendor.slice(0, 150) } : {}),
+          paymentMethod: clean.paymentMethod,
+          voucherNo: clean.voucherNo,
+          ...(clean.approvedBy ? { approvedBy: clean.approvedBy.slice(0, 150) } : {}),
+          ...(clean.description ? { description: clean.description.slice(0, 1000) } : {}),
+          recordedBy: recorder,
+        },
+        false,
+        'accountant'
+      );
+    }
+    await logAuditEvent('EXPENSE_CREATED', 'expenses', id, `Recorded expense "${clean.title}" BDT ${clean.amount}`);
+  };
+
+  const deleteExpense = (id: string) => {
+    const updated = expenses.filter((e) => e.id !== id);
+    setExpenses(updated);
+    persistLocal('db_expenses', updated);
+    void syncDocDelete('expenses', sanitizeFirestoreId(id), 'accountant');
+  };
+
+  const generateMonthlyPayroll = async (billingMonth: string): Promise<number> => {
+    const cleanMonth = billingMonth.trim().slice(0, 64);
+    if (!cleanMonth) return 0;
+    const recorder = (user?.name || firebaseUser?.displayName || 'Accountant').slice(0, 150);
+    const existingKeys = new Set(
+      salaries.filter((s) => s.billingMonth === cleanMonth).map((s) => `${s.staffRole}:${s.staffId}`)
+    );
+
+    const created: SalaryRecord[] = [];
+    teachers.forEach((tc) => {
+      if (existingKeys.has(`teacher:${tc.id}`)) return;
+      const isHt = isHeadTeacherUser({ name: tc.name.en, designation: tc.designation.en, role: 'teacher' }, teachers, settings);
+      const baseSalary = tc.monthlySalary || (isHt ? 42000 : 28500);
+      created.push({
+        id: sanitizeFirestoreId(`sal_${cleanMonth}_tc_${tc.id}`),
+        staffId: sanitizeFirestoreId(tc.id),
+        staffName: (tc.name.en || tc.name.bn).slice(0, 150),
+        staffRole: 'teacher',
+        designation: (tc.designation.en || tc.designation.bn).slice(0, 150),
+        billingMonth: cleanMonth,
+        baseSalary,
+        bonus: 0,
+        deduction: 0,
+        netPaid: baseSalary,
+        status: 'pending',
+        recordedBy: recorder,
+      });
+    });
+
+    staffMembers
+      .filter((st) => st.status === 'active')
+      .forEach((st) => {
+        if (existingKeys.has(`staff:${st.id}`)) return;
+        const baseSalary = Math.max(0, Number(st.monthlySalary) || 15000);
+        created.push({
+          id: sanitizeFirestoreId(`sal_${cleanMonth}_st_${st.id}`),
+          staffId: sanitizeFirestoreId(st.id),
+          staffName: (st.name.en || st.name.bn).slice(0, 150),
+          staffRole: 'staff',
+          designation: (st.roleTitle.en || st.roleTitle.bn).slice(0, 150),
+          billingMonth: cleanMonth,
+          baseSalary,
+          bonus: 0,
+          deduction: 0,
+          netPaid: baseSalary,
+          status: 'pending',
+          recordedBy: recorder,
+        });
+      });
+
+    if (created.length === 0) return 0;
+    const updated = [...created, ...salaries];
+    setSalaries(updated);
+    persistLocal('db_salaries', updated);
+
+    if (isCloudAccountant) {
+      try {
+        setDbStatus('syncing');
+        const batch = writeBatch(db);
+        created.forEach((rec) => {
+          batch.set(doc(db, 'salaries', rec.id), {
+            id: rec.id,
+            staffId: rec.staffId,
+            staffName: rec.staffName,
+            staffRole: rec.staffRole,
+            designation: rec.designation,
+            billingMonth: rec.billingMonth,
+            baseSalary: rec.baseSalary,
+            bonus: rec.bonus || 0,
+            deduction: rec.deduction || 0,
+            netPaid: rec.netPaid,
+            status: rec.status,
+            recordedBy: rec.recordedBy,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.CREATE, 'salaries');
+      }
+    }
+    await logAuditEvent('SALARY_PAID', 'salaries', cleanMonth, `Generated payroll for ${created.length} personnel (${cleanMonth})`);
+    return created.length;
+  };
+
+  const markSalaryPaid = async (
+    id: string,
+    method: PaymentMethod,
+    bonus = 0,
+    deduction = 0
+  ) => {
+    const cleanId = sanitizeFirestoreId(id);
+    const target = salaries.find((s) => s.id === id || s.id === cleanId);
+    if (!target) return;
+    const safeBonus = Math.max(0, Math.min(500000, Number(bonus) || 0));
+    const safeDeduction = Math.max(0, Math.min(500000, Number(deduction) || 0));
+    const netPaid = Math.max(0, target.baseSalary + safeBonus - safeDeduction);
+    const paidDate = getDhakaTodayISO();
+    const voucherNo = target.voucherNo || `PAY-${Date.now().toString().slice(-6)}`;
+    const recorder = (user?.name || firebaseUser?.displayName || 'Accountant').slice(0, 150);
+
+    const updated = salaries.map((s) =>
+      s.id === target.id
+        ? {
+            ...s,
+            bonus: safeBonus,
+            deduction: safeDeduction,
+            netPaid,
+            status: 'paid' as const,
+            paymentMethod: method,
+            paidDate,
+            voucherNo,
+            recordedBy: recorder,
+          }
+        : s
+    );
+    setSalaries(updated);
+    persistLocal('db_salaries', updated);
+
+    if (isCloudAccountant) {
+      await syncDocUpsert(
+        'salaries',
+        cleanId,
+        {
+          id: cleanId,
+          staffId: sanitizeFirestoreId(target.staffId),
+          staffName: target.staffName.slice(0, 150),
+          staffRole: target.staffRole,
+          designation: target.designation.slice(0, 150),
+          billingMonth: target.billingMonth.slice(0, 64),
+          baseSalary: target.baseSalary,
+          bonus: safeBonus,
+          deduction: safeDeduction,
+          netPaid,
+          status: 'paid',
+          paymentMethod: method,
+          paidDate,
+          voucherNo,
+          recordedBy: recorder,
+        },
+        true,
+        'accountant'
+      );
+    }
+    await logAuditEvent('SALARY_PAID', 'salaries', cleanId, `Paid BDT ${netPaid} salary to ${target.staffName} (${target.billingMonth})`);
+  };
+
+  const deleteSalaryRecord = (id: string) => {
+    const updated = salaries.filter((s) => s.id !== id);
+    setSalaries(updated);
+    persistLocal('db_salaries', updated);
+    void syncDocDelete('salaries', sanitizeFirestoreId(id), 'accountant');
+  };
+
+  const addFeeStructure = async (item: FeeStructureItem) => {
+    const id = sanitizeFirestoreId(item.id);
+    const clean: FeeStructureItem = {
+      ...item,
+      id,
+      amount: Math.max(0, Math.min(500000, Number(item.amount) || 0)),
+      isPublic: item.isPublic ?? true,
+    };
+    const exists = feeStructures.some((f) => f.id === id);
+    const updated = exists ? feeStructures.map((f) => (f.id === id ? clean : f)) : [clean, ...feeStructures];
+    setFeeStructures(updated);
+    persistLocal('db_fee_structures', updated);
+    if (isCloudAccountant) {
+      await syncDocUpsert(
+        'fee_structures',
+        id,
+        {
+          id,
+          classId: clean.classId,
+          title: clean.title.slice(0, 200),
+          category: clean.category,
+          amount: clean.amount,
+          frequency: clean.frequency,
+          isActive: clean.isActive,
+          isPublic: clean.isPublic,
+        },
+        exists,
+        'accountant'
+      );
+    }
+  };
+
+  const toggleFeeStructure = async (id: string, isActive: boolean) => {
+    const target = feeStructures.find((f) => f.id === id);
+    if (!target) return;
+    await addFeeStructure({ ...target, isActive });
+  };
+
+  const deleteFeeStructure = (id: string) => {
+    const updated = feeStructures.filter((f) => f.id !== id);
+    setFeeStructures(updated);
+    persistLocal('db_fee_structures', updated);
+    void syncDocDelete('fee_structures', sanitizeFirestoreId(id), 'accountant');
+  };
+
+  const applyFeeStructureToClass = async (
+    structureId: string,
+    billingMonth: string,
+    dueDate: string
+  ): Promise<number> => {
+    const st = feeStructures.find((f) => f.id === structureId);
+    if (!st) return 0;
+    const classes = st.classId === 'all' ? ['6', '7', '8', '9', '10'] : [st.classId];
+    let totalGenerated = 0;
+    classes.forEach((cls) => {
+      totalGenerated += addBulkClassFees({
+        classId: cls,
+        title: `${st.title} (${billingMonth})`,
+        category: st.category,
+        billingMonth,
+        amount: st.amount,
+        dueDate,
+      });
+    });
+    return totalGenerated;
+  };
+
+  const issueCertificate = async (payload: {
+    studentId: string;
+    type: CertificateType;
+    session: string;
+    remarks?: string;
+  }): Promise<CertificateRecord | null> => {
+    const st = students.find((s) => s.id === payload.studentId);
+    if (!st) return null;
+    const id = sanitizeFirestoreId(`cert_${st.id}_${payload.type}_${Date.now()}`);
+    const issueDate = getDhakaTodayISO();
+    const authorizer = (user?.name || firebaseUser?.displayName || 'Headmaster').slice(0, 150);
+    const allowedUids = resolveAllowedUids(st.classId, st.roll, st);
+    const cert: CertificateRecord = {
+      id,
+      certificateNo: `RBMB-${payload.type.slice(0, 3).toUpperCase()}-${getDhakaYear()}-${String(certificates.length + 101)}`,
+      type: payload.type,
+      studentId: sanitizeFirestoreId(st.id),
+      studentName: st.name.slice(0, 150),
+      classId: st.classId,
+      roll: st.roll.slice(0, 20),
+      registrationNo: (st.registrationNo || buildStudentRegistrationNo(st.classId, st.roll, payload.session)).slice(0, 64),
+      session: (payload.session || st.session || String(getDhakaYear())).slice(0, 16),
+      issueDate,
+      authorizedBy: authorizer,
+      status: 'issued',
+      ...(payload.remarks?.trim() ? { remarks: payload.remarks.trim().slice(0, 500) } : {}),
+      ...(allowedUids.length > 0 ? { allowedUids } : {}),
+    };
+    const updated = [cert, ...certificates];
+    setCertificates(updated);
+    persistLocal('db_certificates', updated);
+
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'certificates',
+        id,
+        {
+          id,
+          certificateNo: cert.certificateNo,
+          type: cert.type,
+          studentId: cert.studentId,
+          studentName: cert.studentName,
+          classId: cert.classId,
+          roll: cert.roll,
+          registrationNo: cert.registrationNo,
+          session: cert.session,
+          issueDate: cert.issueDate,
+          authorizedBy: cert.authorizedBy,
+          status: 'issued',
+          ...(cert.remarks ? { remarks: cert.remarks } : {}),
+          ...(allowedUids.length > 0 ? { allowedUids } : {}),
+        },
+        false,
+        'headmaster'
+      );
+    }
+    await logAuditEvent('CERTIFICATE_ISSUED', 'certificates', id, `Issued ${cert.type} certificate (${cert.certificateNo}) for ${st.name}`);
+    return cert;
+  };
+
+  const revokeCertificate = async (id: string) => {
+    const cleanId = sanitizeFirestoreId(id);
+    const target = certificates.find((c) => c.id === id || c.id === cleanId);
+    if (!target) return;
+    const updated = certificates.map((c) =>
+      c.id === target.id ? { ...c, status: 'revoked' as const } : c
+    );
+    setCertificates(updated);
+    persistLocal('db_certificates', updated);
+    if (isCloudHeadmaster) {
+      await syncDocUpsert(
+        'certificates',
+        cleanId,
+        {
+          id: cleanId,
+          certificateNo: target.certificateNo,
+          type: target.type,
+          studentId: target.studentId,
+          studentName: target.studentName,
+          classId: target.classId,
+          roll: target.roll,
+          registrationNo: target.registrationNo,
+          session: target.session,
+          issueDate: target.issueDate,
+          authorizedBy: target.authorizedBy,
+          status: 'revoked',
+        },
+        true,
+        'headmaster'
+      );
+    }
+  };
+
+  const deleteCertificate = (id: string) => {
+    const updated = certificates.filter((c) => c.id !== id);
+    setCertificates(updated);
+    persistLocal('db_certificates', updated);
+    void syncDocDelete('certificates', sanitizeFirestoreId(id));
+  };
+
+  const createMeetingRequest = async (req: MeetingRequest) => {
+    const id = sanitizeFirestoreId(req.id);
+    const clean: MeetingRequest = {
+      ...req,
+      id,
+      status: 'pending',
+      createdDate: (req.createdDate || getDhakaTodayISO()).slice(0, 32),
+      ...(firebaseUser?.emailVerified ? { ownerUid: firebaseUser.uid } : {}),
+    };
+    const updated = [clean, ...meetingRequests];
+    setMeetingRequests(updated);
+    persistLocal('db_meeting_requests', updated);
+    if (firebaseUser?.emailVerified) {
+      setDbStatus('syncing');
+      try {
+        await setDoc(doc(db, 'meeting_requests', id), {
+          id,
+          ownerUid: firebaseUser.uid,
+          parentName: clean.parentName.slice(0, 150),
+          ...(clean.studentId ? { studentId: sanitizeFirestoreId(clean.studentId) } : {}),
+          studentName: clean.studentName.slice(0, 150),
+          classId: clean.classId,
+          roll: clean.roll.slice(0, 20),
+          ...(clean.teacherId ? { teacherId: clean.teacherId.slice(0, 128) } : {}),
+          teacherName: clean.teacherName.slice(0, 150),
+          preferredDate: clean.preferredDate.slice(0, 32),
+          preferredTime: clean.preferredTime.slice(0, 64),
+          topic: clean.topic.slice(0, 300),
+          status: 'pending',
+          createdDate: clean.createdDate,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.CREATE, `meeting_requests/${id}`);
+      }
+    }
+  };
+
+  const updateMeetingRequestStatus = async (
+    id: string,
+    status: MeetingRequest['status'],
+    replyNote?: string
+  ) => {
+    const cleanId = sanitizeFirestoreId(id);
+    const cleanReply = replyNote?.trim().slice(0, 500);
+    const updated = meetingRequests.map((m) =>
+      m.id === id || m.id === cleanId
+        ? { ...m, status, ...(cleanReply !== undefined ? { replyNote: cleanReply } : {}) }
+        : m
+    );
+    setMeetingRequests(updated);
+    persistLocal('db_meeting_requests', updated);
+    if (isCloudTeacher) {
+      try {
+        setDbStatus('syncing');
+        const ref = doc(db, 'meeting_requests', cleanId);
+        const snap = await getDoc(ref);
+        if (snap.exists()) {
+          await updateDoc(ref, {
+            status,
+            ...(cleanReply ? { replyNote: cleanReply } : {}),
+            updatedAt: serverTimestamp(),
+          });
+        }
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.UPDATE, `meeting_requests/${cleanId}`);
+      }
+    }
   };
 
   const exportDatabase = () => {
@@ -6516,6 +8300,7 @@ const App: React.FC = () => {
       newsList,
       eventsList,
       teachers,
+      staffMembers,
       ebooks,
       gallery,
       holidays: effectiveHolidays,
@@ -6523,6 +8308,7 @@ const App: React.FC = () => {
       contactMessages,
       students,
       attendanceRecords,
+      teacherAttendance,
       homeworkList,
       assignmentSubmissions,
       examMarks,
@@ -6531,11 +8317,18 @@ const App: React.FC = () => {
       examRoutines,
       classRoutines,
       subjects,
+      academicSessions,
       parentMessages,
       alumni,
       teacherLeaves,
       studentLeaves,
+      disciplinaryRecords,
       feeRecords,
+      feeStructures,
+      expenses,
+      salaries,
+      certificates,
+      meetingRequests,
       portalNotifications,
       users: registeredUsers.map(stripPlaintextPassword),
       exportDate: new Date().toISOString(),
@@ -6577,6 +8370,10 @@ const App: React.FC = () => {
         safeLocalSet('db_teachers', data.teachers);
         if (isCloudAdmin) data.teachers.forEach((teach: Teacher) => updateTeacher(teach));
       }
+      if (Array.isArray(data.staffMembers)) {
+        setStaffMembers(data.staffMembers);
+        safeLocalSet('db_staff', data.staffMembers);
+      }
       if (Array.isArray(data.users)) {
         const cleanUsers = (data.users as AuthUser[]).map((u) =>
           normalizeAuthUserRecord(stripPlaintextPassword(u))
@@ -6613,6 +8410,10 @@ const App: React.FC = () => {
         setAttendanceRecords(data.attendanceRecords);
         safeLocalSet('db_attendance', data.attendanceRecords);
       }
+      if (Array.isArray(data.teacherAttendance)) {
+        setTeacherAttendance(data.teacherAttendance);
+        safeLocalSet('db_teacher_attendance', data.teacherAttendance);
+      }
       if (Array.isArray(data.homeworkList)) {
         setHomeworkList(data.homeworkList);
         safeLocalSet('db_homework', data.homeworkList);
@@ -6648,6 +8449,10 @@ const App: React.FC = () => {
         setSubjects(normSubs);
         safeLocalSet('db_subjects', normSubs);
       }
+      if (Array.isArray(data.academicSessions)) {
+        setAcademicSessions(data.academicSessions);
+        safeLocalSet('db_academic_sessions', data.academicSessions);
+      }
       if (Array.isArray(data.parentMessages)) {
         setParentMessages(data.parentMessages);
         safeLocalSet('db_parent_messages', data.parentMessages);
@@ -6664,9 +8469,33 @@ const App: React.FC = () => {
         setStudentLeaves(data.studentLeaves);
         safeLocalSet('db_student_leaves', data.studentLeaves);
       }
+      if (Array.isArray(data.disciplinaryRecords)) {
+        setDisciplinaryRecords(data.disciplinaryRecords);
+        safeLocalSet('db_disciplinary_records', data.disciplinaryRecords);
+      }
       if (Array.isArray(data.feeRecords)) {
         setFeeRecords(data.feeRecords);
         safeLocalSet('db_fee_records', data.feeRecords);
+      }
+      if (Array.isArray(data.feeStructures)) {
+        setFeeStructures(data.feeStructures);
+        safeLocalSet('db_fee_structures', data.feeStructures);
+      }
+      if (Array.isArray(data.expenses)) {
+        setExpenses(data.expenses);
+        safeLocalSet('db_expenses', data.expenses);
+      }
+      if (Array.isArray(data.salaries)) {
+        setSalaries(data.salaries);
+        safeLocalSet('db_salaries', data.salaries);
+      }
+      if (Array.isArray(data.certificates)) {
+        setCertificates(data.certificates);
+        safeLocalSet('db_certificates', data.certificates);
+      }
+      if (Array.isArray(data.meetingRequests)) {
+        setMeetingRequests(data.meetingRequests);
+        safeLocalSet('db_meeting_requests', data.meetingRequests);
       }
       if (Array.isArray(data.portalNotifications)) {
         setPortalNotifications(data.portalNotifications);
@@ -6759,9 +8588,13 @@ const App: React.FC = () => {
         user,
         firebaseUser,
         isCloudAdmin,
+        isCloudHeadmaster,
+        isCloudAccountant,
         isCloudTeacher,
         cloudUsers,
         updateCloudUserRole,
+        updateCloudUserStatus,
+        manageLocalUserAccount,
         signInWithGoogle,
         signInWithEmail,
         registerWithEmail,
@@ -6876,8 +8709,46 @@ const App: React.FC = () => {
         addFeeRecord,
         addBulkClassFees,
         updateFeePayment,
+        verifyFeePayment,
         markFeeWaived,
         deleteFeeRecord,
+        approveExamMarksBatch,
+        approveExamRoutinesBatch,
+        toggleAdmitCardApproval,
+        academicSessions,
+        saveAcademicSession,
+        setCurrentAcademicSession,
+        deleteAcademicSession,
+        staffMembers,
+        addStaffMember,
+        updateStaffMember,
+        deleteStaffMember,
+        teacherAttendance,
+        saveTeacherAttendance,
+        saveTeacherAttendanceBulk,
+        disciplinaryRecords,
+        addDisciplinaryRecord,
+        updateDisciplinaryRecord,
+        deleteDisciplinaryRecord,
+        expenses,
+        addExpense,
+        deleteExpense,
+        salaries,
+        generateMonthlyPayroll,
+        markSalaryPaid,
+        deleteSalaryRecord,
+        feeStructures,
+        addFeeStructure,
+        toggleFeeStructure,
+        deleteFeeStructure,
+        applyFeeStructureToClass,
+        certificates,
+        issueCertificate,
+        revokeCertificate,
+        deleteCertificate,
+        meetingRequests,
+        createMeetingRequest,
+        updateMeetingRequestStatus,
         portalNotifications,
         addPortalNotification,
         deletePortalNotification,
@@ -6891,54 +8762,213 @@ const App: React.FC = () => {
       }}
     >
       <Router>
-        <div
-          className={`min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors ${
-            lang === 'bn' ? 'bangla-font' : 'font-sans'
-          }`}
-        >
-          {mapsQuotaExceeded && (
-            <div className="sticky top-0 z-[120] bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-800 px-4 py-2.5 text-amber-900 dark:text-amber-100 text-xs font-medium flex flex-wrap items-center justify-between gap-2 no-print">
-              <span className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>
-                  {lang === 'bn'
-                    ? 'Google Maps ডেমো কী-এর ব্যবহারের সীমা শেষ হয়েছে। বিস্তারিত জানতে দেখুন:'
-                    : 'Google Maps demo key quota limit reached.'}{' '}
-                  <a
-                    href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline font-bold"
-                  >
-                    {lang === 'bn' ? 'সমাধান নির্দেশিকা' : 'Quota Troubleshooting Guide'}
-                  </a>
-                </span>
-              </span>
-              <button
-                onClick={() => setMapsQuotaExceeded(false)}
-                className="text-xs font-bold px-2 py-0.5 rounded bg-amber-200/70 dark:bg-amber-800 hover:opacity-80"
-              >
-                {lang === 'bn' ? 'বন্ধ' : 'Dismiss'}
-              </button>
-            </div>
-          )}
+        <AppLayoutShell
+          mapsQuotaExceeded={mapsQuotaExceeded}
+          onDismissMapsQuota={() => setMapsQuotaExceeded(false)}
+          searchOpen={searchOpen}
+          onCloseSearch={() => setSearchOpen(false)}
+          onAdHeightChange={setAdBannerHeight}
+          footerNode={
+            <footer className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-12 px-4 text-center no-print">
+              <div className="max-w-5xl mx-auto">
+                <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400 mb-1">
+                  {settings.eiin ? `EIIN: ${settings.eiin} · EST. 1958` : 'EST. 1958'}
+                </p>
+                <h3 className="text-xl font-black text-slate-900 dark:text-white mb-1">{t(settings.name)}</h3>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
+                  {t(settings.tagline || CAMPUS_TAGLINE)}
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 tabular-nums">
+                  {t(settings.location)} · EIIN: {settings.eiin} · {settings.phone}
+                </p>
 
-          <Navbar />
-          <NoticeTicker />
-          <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
+                <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-4">
+                  <Link to="/about" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'পরিচিতি' : 'About'}
+                  </Link>
+                  <Link to="/notices" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'নোটিশ ও সংবাদ' : 'Notice & News'}
+                  </Link>
+                  <Link to="/exams" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'অনলাইন পরীক্ষা' : 'Online Exam'}
+                  </Link>
+                  <Link to="/ebooks" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'ডিজিটাল লাইব্রেরি' : 'Digital Library'}
+                  </Link>
+                  <Link to="/admission" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'অনলাইন ভর্তি' : 'Admission'}
+                  </Link>
+                  <Link to="/alumni" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'অ্যালামনাই' : 'Alumni'}
+                  </Link>
+                  <Link to="/contact" className="hover:text-emerald-700 dark:hover:text-emerald-400">
+                    {lang === 'bn' ? 'যোগাযোগ' : 'Contact'}
+                  </Link>
+                </div>
 
-          <main className="flex-grow">
-            <React.Suspense
-              fallback={
-                <div className="min-h-[55vh] flex flex-col items-center justify-center gap-3 p-8 text-slate-500 dark:text-slate-400">
-                  <div className="w-9 h-9 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
-                  <p className="text-xs font-bold tracking-wide">
-                    {lang === 'bn' ? 'পোর্টাল লোড হচ্ছে...' : 'Loading page...'}
+                <div className="flex flex-wrap justify-center gap-x-5 gap-y-2 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 mb-6 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+                  <Link to="/login/student" className="hover:text-[#0066FF] dark:hover:text-blue-400">
+                    {lang === 'bn' ? 'শিক্ষার্থী পোর্টাল' : 'Student Portal'}
+                  </Link>
+                  <Link to="/login/parent" className="hover:text-[#0066FF] dark:hover:text-blue-400">
+                    {lang === 'bn' ? 'অভিভাবক পোর্টাল' : 'Guardian Portal'}
+                  </Link>
+                  <Link to="/login/teacher" className="hover:text-[#0066FF] dark:hover:text-blue-400">
+                    {lang === 'bn' ? 'শিক্ষক পোর্টাল' : 'Teacher Portal'}
+                  </Link>
+                  <Link to="/login/headmaster" className="hover:text-[#0066FF] dark:hover:text-blue-400">
+                    {lang === 'bn' ? 'প্রধান শিক্ষক' : 'Headmaster'}
+                  </Link>
+                  <Link to="/login/accountant" className="hover:text-[#0066FF] dark:hover:text-blue-400">
+                    {lang === 'bn' ? 'হিসাবরক্ষক' : 'Accountant'}
+                  </Link>
+                  <Link to="/login/admin" className="hover:text-[#0066FF] dark:hover:text-blue-400">
+                    {lang === 'bn' ? 'সুপার অ্যাডমিন' : 'Super Admin'}
+                  </Link>
+                </div>
+
+                <p className="text-xs text-slate-400 dark:text-slate-500 font-semibold mb-4">
+                  © 2026 {t(settings.name)}। {lang === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}
+                </p>
+
+                <div className="inline-block border-t border-slate-100 dark:border-slate-800 pt-4 px-6">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                    {lang === 'bn' ? 'তৈরি করেছেন: ' : 'Made by '}
+                    <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">JAHIDUL ISLAM</span>
+                  </p>
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold tracking-wider mt-0.5 uppercase">
+                    IIT, University of Dhaka
                   </p>
                 </div>
-              }
-            >
-              <Routes>
+              </div>
+            </footer>
+          }
+          chatWidgetNode={
+            <>
+              <button
+                onClick={() => setShowChat(!showChat)}
+                aria-label={lang === 'bn' ? 'এআই স্কুল অ্যাসিস্ট্যান্ট' : 'AI School Assistant'}
+                style={{ bottom: `${24 + adBannerHeight}px` }}
+                className="fixed right-6 bg-emerald-700 hover:bg-emerald-800 text-white p-4 rounded-2xl shadow-2xl z-50 transition-all hover:scale-105 active:scale-95 no-print"
+              >
+                {showChat ? <X className="w-6 h-6" /> : <Bot className="w-6 h-6" />}
+              </button>
+
+              {showChat && (
+                <div
+                  style={{ bottom: `${96 + adBannerHeight}px` }}
+                  className="fixed right-6 w-[calc(100vw-3rem)] md:w-[26rem] h-[34rem] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl z-50 border border-slate-200 dark:border-slate-800 flex flex-col no-print"
+                >
+                  <div className="bg-emerald-700 p-5 text-white flex justify-between items-center rounded-t-3xl">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-white/20 p-2 rounded-xl">
+                        <Bot className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <span className="font-bold block leading-none text-sm">
+                          {lang === 'bn' ? 'এআই স্কুল অ্যাসিস্ট্যান্ট' : 'AI School Assistant'}
+                        </span>
+                        <span className="text-[10px] opacity-80 font-medium">
+                          {lang === 'bn' ? 'ভর্তি, রুটিন ও পড়াশোনার সহায়তা' : 'Admissions, Routines & Study Help'}
+                        </span>
+                      </div>
+                    </div>
+                    <button onClick={() => setShowChat(false)} className="hover:bg-white/10 p-2 rounded-full">
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="flex-grow overflow-y-auto p-5 space-y-3 bg-slate-50 dark:bg-slate-950/60">
+                    {chatMessages.length === 0 && (
+                      <div className="text-center py-8 flex flex-col items-center">
+                        <Sparkles className="w-10 h-10 mb-3 text-emerald-600" />
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                          {lang === 'bn' ? 'আজ কীভাবে সাহায্য করতে পারি?' : 'How can I help you today?'}
+                        </p>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs">
+                          {lang === 'bn'
+                            ? 'ভর্তি, পরীক্ষার রুটিন, বই বা স্কুলের যেকোনো তথ্য সম্পর্কে প্রশ্ন করুন।'
+                            : 'Ask about admissions, exam schedules, textbooks, or campus info.'}
+                        </p>
+                        <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+                          {[
+                            lang === 'bn' ? 'ভর্তির তথ্য ও সময়সূচি?' : 'Admission dates & fee?',
+                            lang === 'bn' ? 'আসন্ন পরীক্ষার রুটিন কবে?' : 'Upcoming exam dates?',
+                            lang === 'bn' ? '৯ম শ্রেণীর সিলেবাস' : 'Class 9 syllabus',
+                            lang === 'bn' ? 'সরকারি ছুটির তালিকা' : 'Holiday list',
+                          ].map((q) => (
+                            <button
+                              key={q}
+                              type="button"
+                              onClick={() => void handleSendMessage(q)}
+                              className="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500"
+                            >
+                              {q}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {chatMessages.map((msg, i) => (
+                      <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                        <div
+                          className={`max-w-[85%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${
+                            msg.role === 'user'
+                              ? 'bg-emerald-700 text-white shadow-md'
+                              : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-700 shadow-sm'
+                          }`}
+                        >
+                          {msg.text}
+                        </div>
+                      </div>
+                    ))}
+                    {isTyping && (
+                      <div className="flex justify-start">
+                        <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-3.5 rounded-2xl shadow-sm flex gap-1">
+                          <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce" />
+                          <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.2s]" />
+                          <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.4s]" />
+                        </div>
+                      </div>
+                    )}
+                    <div ref={chatEndRef} />
+                  </div>
+
+                  <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex gap-2 rounded-b-3xl">
+                    <input
+                      type="text"
+                      value={chatInput}
+                      onChange={(e) => setChatInput(e.target.value)}
+                      onKeyDown={(e) => e.key === 'Enter' && void handleSendMessage()}
+                      className="flex-grow bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 font-medium text-slate-900 dark:text-white"
+                      placeholder={lang === 'bn' ? 'যেকোনো প্রশ্ন লিখুন...' : 'Ask anything...'}
+                    />
+                    <button
+                      onClick={() => void handleSendMessage()}
+                      disabled={!chatInput.trim() || isTyping}
+                      className={`bg-emerald-700 text-white p-3.5 rounded-xl shadow-md transition-all active:scale-95 ${
+                        !chatInput.trim() || isTyping ? 'opacity-50' : 'hover:bg-emerald-800'
+                      }`}
+                    >
+                      <Send className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          }
+        >
+          <React.Suspense
+            fallback={
+              <div className="min-h-[55vh] flex flex-col items-center justify-center gap-3 p-8 text-slate-500 dark:text-slate-400">
+                <div className="w-9 h-9 rounded-full border-4 border-emerald-600 border-t-transparent animate-spin" />
+                <p className="text-xs font-bold tracking-wide">
+                  {lang === 'bn' ? 'পোর্টাল লোড হচ্ছে...' : 'Loading page...'}
+                </p>
+              </div>
+            }
+          >
+            <Routes>
                 <Route path="/" element={<Home />} />
                 <Route path="/about" element={<About />} />
                 <Route path="/notices" element={<NoticeBoard />} />
@@ -6959,185 +8989,70 @@ const App: React.FC = () => {
                 <Route path="/login/*" element={<Login />} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/dashboard" element={<Login />} />
+                <Route
+                  path="/dashboard/super-admin"
+                  element={
+                    user?.role === 'admin' && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended' ? (
+                      <SuperAdminDashboard />
+                    ) : (
+                      <RouterDom.Navigate to={user?.role ? '/dashboard' : '/login/admin'} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/dashboard/headmaster"
+                  element={
+                    user?.role === 'headmaster' && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended' ? (
+                      <HeadmasterPortal />
+                    ) : (
+                      <RouterDom.Navigate to={user?.role ? '/dashboard' : '/login/headmaster'} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/dashboard/teacher"
+                  element={
+                    user?.role === 'teacher' && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended' ? (
+                      <TeacherPortalPage />
+                    ) : (
+                      <RouterDom.Navigate to={user?.role ? '/dashboard' : '/login/teacher'} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/dashboard/student"
+                  element={
+                    user?.role === 'student' && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended' ? (
+                      <StudentPortalPage />
+                    ) : (
+                      <RouterDom.Navigate to={user?.role ? '/dashboard' : '/login/student'} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/dashboard/guardian"
+                  element={
+                    user?.role === 'parent' && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended' ? (
+                      <ParentPortalPage />
+                    ) : (
+                      <RouterDom.Navigate to={user?.role ? '/dashboard' : '/login/parent'} replace />
+                    )
+                  }
+                />
+                <Route
+                  path="/dashboard/accountant"
+                  element={
+                    user?.role === 'accountant' && user.accountStatus !== 'inactive' && user.accountStatus !== 'suspended' ? (
+                      <AccountantPortal />
+                    ) : (
+                      <RouterDom.Navigate to={user?.role ? '/dashboard' : '/login/accountant'} replace />
+                    )
+                  }
+                />
                 <Route path="*" element={<Home />} />
               </Routes>
-            </React.Suspense>
-          </main>
-
-          <footer className="bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 py-12 px-4 text-center no-print">
-            <div className="max-w-5xl mx-auto">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400 mb-1">
-                {settings.eiin ? `EIIN: ${settings.eiin} · EST. 1958` : 'EST. 1958'}
-              </p>
-              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-1">{t(settings.name)}</h3>
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-2">
-                {t(settings.tagline || CAMPUS_TAGLINE)}
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 tabular-nums">
-                {t(settings.location)} · EIIN: {settings.eiin} · {settings.phone}
-              </p>
-
-              <div className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-6">
-                <Link to="/about" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'পরিচিতি' : 'About'}
-                </Link>
-                <Link to="/notices" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'নোটিশ ও সংবাদ' : 'Notice & News'}
-                </Link>
-                <Link to="/exams" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'অনলাইন পরীক্ষা' : 'Online Exam'}
-                </Link>
-                <Link to="/ebooks" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'ডিজিটাল লাইব্রেরি' : 'Digital Library'}
-                </Link>
-                <Link to="/admission" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'অনলাইন ভর্তি' : 'Admission'}
-                </Link>
-                <Link to="/alumni" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'অ্যালামনাই' : 'Alumni'}
-                </Link>
-                <Link to="/login/parent" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'অভিভাবক পোর্টাল' : 'Parent Portal'}
-                </Link>
-                <Link to="/login/admin" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'অ্যাডমিন প্যানেল' : 'Admin Panel'}
-                </Link>
-                <Link to="/contact" className="hover:text-emerald-700 dark:hover:text-emerald-400">
-                  {lang === 'bn' ? 'যোগাযোগ' : 'Contact'}
-                </Link>
-              </div>
-
-              <p className="text-xs text-slate-400 dark:text-slate-500 font-semibold mb-4">
-                © 2026 {t(settings.name)}। {lang === 'bn' ? 'সর্বস্বত্ব সংরক্ষিত।' : 'All rights reserved.'}
-              </p>
-
-              <div className="inline-block border-t border-slate-100 dark:border-slate-800 pt-4 px-6">
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-                  {lang === 'bn' ? 'তৈরি করেছেন: ' : 'Made by '}
-                  <span className="text-emerald-700 dark:text-emerald-400 font-extrabold">JAHIDUL ISLAM</span>
-                </p>
-                <p className="text-[11px] text-slate-400 dark:text-slate-500 font-bold tracking-wider mt-0.5 uppercase">
-                  IIT, University of Dhaka
-                </p>
-              </div>
-            </div>
-          </footer>
-
-          <AdMobBannerBar onHeightChange={setAdBannerHeight} />
-
-          <OfflineIndicator />
-
-          <button
-            onClick={() => setShowChat(!showChat)}
-            aria-label={lang === 'bn' ? 'এআই স্কুল অ্যাসিস্ট্যান্ট' : 'AI School Assistant'}
-            style={{ bottom: `${24 + adBannerHeight}px` }}
-            className="fixed right-6 bg-emerald-700 hover:bg-emerald-800 text-white p-4 rounded-2xl shadow-2xl z-50 transition-all hover:scale-105 active:scale-95 no-print"
-          >
-            {showChat ? <X className="w-6 h-6" /> : <Bot className="w-6 h-6" />}
-          </button>
-
-          {showChat && (
-            <div
-              style={{ bottom: `${96 + adBannerHeight}px` }}
-              className="fixed right-6 w-[calc(100vw-3rem)] md:w-[26rem] h-[34rem] bg-white dark:bg-slate-900 rounded-3xl shadow-2xl z-50 border border-slate-200 dark:border-slate-800 flex flex-col no-print"
-            >
-              <div className="bg-emerald-700 p-5 text-white flex justify-between items-center rounded-t-3xl">
-                <div className="flex items-center gap-3">
-                  <div className="bg-white/20 p-2 rounded-xl">
-                    <Bot className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <span className="font-bold block leading-none text-sm">
-                      {lang === 'bn' ? 'এআই স্কুল অ্যাসিস্ট্যান্ট' : 'AI School Assistant'}
-                    </span>
-                    <span className="text-[10px] opacity-80 font-medium">
-                      {lang === 'bn' ? 'ভর্তি, রুটিন ও পড়াশোনার সহায়তা' : 'Admissions, Routines & Study Help'}
-                    </span>
-                  </div>
-                </div>
-                <button onClick={() => setShowChat(false)} className="hover:bg-white/10 p-2 rounded-full">
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="flex-grow overflow-y-auto p-5 space-y-3 bg-slate-50 dark:bg-slate-950/60">
-                {chatMessages.length === 0 && (
-                  <div className="text-center py-8 flex flex-col items-center">
-                    <Sparkles className="w-10 h-10 mb-3 text-emerald-600" />
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                      {lang === 'bn' ? 'আজ কীভাবে সাহায্য করতে পারি?' : 'How can I help you today?'}
-                    </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5 max-w-xs">
-                      {lang === 'bn'
-                        ? 'ভর্তি, পরীক্ষার রুটিন, বই বা স্কুলের যেকোনো তথ্য সম্পর্কে প্রশ্ন করুন।'
-                        : 'Ask about admissions, exam schedules, textbooks, or campus info.'}
-                    </p>
-                    <div className="mt-4 flex flex-wrap justify-center gap-1.5">
-                      {[
-                        lang === 'bn' ? 'ভর্তির তথ্য ও সময়সূচি?' : 'Admission dates & fee?',
-                        lang === 'bn' ? 'আসন্ন পরীক্ষার রুটিন কবে?' : 'Upcoming exam dates?',
-                        lang === 'bn' ? '৯ম শ্রেণীর সিলেবাস' : 'Class 9 syllabus',
-                        lang === 'bn' ? 'সরকারি ছুটির তালিকা' : 'Holiday list',
-                      ].map((q) => (
-                        <button
-                          key={q}
-                          type="button"
-                          onClick={() => void handleSendMessage(q)}
-                          className="text-[11px] font-semibold px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-emerald-500"
-                        >
-                          {q}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {chatMessages.map((msg, i) => (
-                  <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                    <div
-                      className={`max-w-[85%] px-4 py-3 rounded-2xl text-sm leading-relaxed whitespace-pre-line ${
-                        msg.role === 'user'
-                          ? 'bg-emerald-700 text-white shadow-md'
-                          : 'bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-100 dark:border-slate-700 shadow-sm'
-                      }`}
-                    >
-                      {msg.text}
-                    </div>
-                  </div>
-                ))}
-                {isTyping && (
-                  <div className="flex justify-start">
-                    <div className="bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 p-3.5 rounded-2xl shadow-sm flex gap-1">
-                      <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce" />
-                      <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.2s]" />
-                      <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce [animation-delay:0.4s]" />
-                    </div>
-                  </div>
-                )}
-                <div ref={chatEndRef} />
-              </div>
-
-              <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex gap-2 rounded-b-3xl">
-                <input
-                  type="text"
-                  value={chatInput}
-                  onChange={(e) => setChatInput(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && void handleSendMessage()}
-                  className="flex-grow bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-emerald-500 font-medium text-slate-900 dark:text-white"
-                  placeholder={lang === 'bn' ? 'যেকোনো প্রশ্ন লিখুন...' : 'Ask anything...'}
-                />
-                <button
-                  onClick={() => void handleSendMessage()}
-                  disabled={!chatInput.trim() || isTyping}
-                  className={`bg-emerald-700 text-white p-3.5 rounded-xl shadow-md transition-all active:scale-95 ${
-                    !chatInput.trim() || isTyping ? 'opacity-50' : 'hover:bg-emerald-800'
-                  }`}
-                >
-                  <Send className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+          </React.Suspense>
+        </AppLayoutShell>
       </Router>
     </AppContext.Provider>
   );

@@ -23,20 +23,28 @@ service cloud.firestore {
     function isBootstrappedAdmin() {
       return isSignedIn() && request.auth.token.email is string && request.auth.token.email.lower() == 'mdjahidulislam1025@gmail.com';
     }
-    function isAdmin() {
-      return isBootstrappedAdmin() || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
-    }
-    function isTeacher() {
-      return isAdmin() || (
-        isSignedIn()
+    function isActiveAccount() {
+      return isSignedIn()
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
+        && (
+          !('accountStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active'
+        );
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isSignedIn()
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          || !('accountStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data)
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active'
+        )
       );
     }
     function isHeadTeacher() {
       return isAdmin() || (
-        isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        isActiveAccount()
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
         && 'designation' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.designation is string
@@ -44,10 +52,27 @@ service cloud.firestore {
         && !get(/databases/$(database)/documents/users/$(request.auth.uid)).data.designation.matches('.*(সহকারী প্রধান|Assistant Head|Vice Principal).*')
       );
     }
-    function isClassTeacherFor(classId) {
+    function isHeadmaster() {
+      return isAdmin() || isHeadTeacher() || (
+        isActiveAccount()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'headmaster'
+      );
+    }
+    function isTeacher() {
+      return isAdmin() || isHeadmaster() || (
+        isActiveAccount()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
+      );
+    }
+    function isAccountant() {
       return isAdmin() || (
-        isSignedIn()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        isActiveAccount()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'accountant'
+      );
+    }
+    function isClassTeacherFor(classId) {
+      return isAdmin() || isHeadmaster() || (
+        isActiveAccount()
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher'
         && 'assignedClass' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.assignedClass == classId
@@ -157,7 +182,7 @@ service cloud.firestore {
 
     function isValidTeacher(data) {
       return data.keys().hasAll(['id', 'name', 'designation', 'subject', 'qualification', 'photo', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'name', 'designation', 'subject', 'qualification', 'photo', 'teacherCode', 'phone', 'bloodGroup', 'assignedClass', 'teachingClasses', 'teachingSubjects', 'cardIssueDate', 'cardValidUpto', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'designation', 'subject', 'qualification', 'photo', 'teacherCode', 'phone', 'bloodGroup', 'department', 'monthlySalary', 'assignedClass', 'teachingClasses', 'teachingSubjects', 'cardIssueDate', 'cardValidUpto', 'isPublic', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isLocalizedString(data.name, 200)
         && isLocalizedString(data.designation, 200)
@@ -167,6 +192,8 @@ service cloud.firestore {
         && (!('teacherCode' in data) || (data.teacherCode is string && data.teacherCode.size() <= 40))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
         && (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 16))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 100))
+        && (!('monthlySalary' in data) || ((data.monthlySalary is int || data.monthlySalary is float) && data.monthlySalary >= 0 && data.monthlySalary <= 1000000))
         && (!('assignedClass' in data) || (data.assignedClass is string && data.assignedClass.size() <= 16))
         && (!('teachingClasses' in data) || isBoundedStringArray(data.teachingClasses, 5, 16))
         && (!('teachingSubjects' in data) || isBoundedStringArray(data.teachingSubjects, 20, 64))
@@ -223,7 +250,7 @@ service cloud.firestore {
 
     function isValidAdmission(data) {
       return data.keys().hasAll(['appId', 'studentName', 'fatherName', 'motherName', 'guardianMobile', 'targetClass', 'targetGroup', 'birthDate', 'address', 'status', 'submittedDate', 'createdAt'])
-        && data.keys().hasOnly(['appId', 'studentName', 'fatherName', 'motherName', 'guardianMobile', 'targetClass', 'targetGroup', 'birthDate', 'address', 'prevSchool', 'bloodGroup', 'status', 'submittedDate', 'ownerUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['appId', 'studentName', 'fatherName', 'motherName', 'guardianMobile', 'targetClass', 'targetGroup', 'birthDate', 'address', 'prevSchool', 'bloodGroup', 'documentVerified', 'verifiedBy', 'status', 'submittedDate', 'ownerUid', 'createdAt', 'updatedAt'])
         && isValidId(data.appId)
         && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 150
         && data.fatherName is string && data.fatherName.size() >= 1 && data.fatherName.size() <= 150
@@ -235,6 +262,8 @@ service cloud.firestore {
         && data.address is string && data.address.size() >= 2 && data.address.size() <= 400
         && (!('prevSchool' in data) || (data.prevSchool is string && data.prevSchool.size() <= 200))
         && (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 16))
+        && (!('documentVerified' in data) || data.documentVerified is bool)
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 150))
         && data.status is string && data.status in ['pending', 'approved', 'rejected']
         && data.submittedDate is string && data.submittedDate.size() >= 1 && data.submittedDate.size() <= 40
         && (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128))
@@ -256,11 +285,13 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'photo', 'phone', 'designation', 'subject', 'qualification', 'bloodGroup', 'assignedClass', 'teachingClasses', 'teachingSubjects', 'registrationNo', 'guardianName', 'section', 'session', 'relationship', 'linkedStudentId', 'linkedStudentIds', 'linkedChildClass', 'linkedChildRoll', 'linkedChildName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'accountStatus', 'department', 'photo', 'phone', 'designation', 'subject', 'qualification', 'bloodGroup', 'assignedClass', 'teachingClasses', 'teachingSubjects', 'registrationNo', 'guardianName', 'section', 'session', 'relationship', 'linkedStudentId', 'linkedStudentIds', 'linkedChildClass', 'linkedChildRoll', 'linkedChildName', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 150
-        && data.role is string && data.role in ['student', 'teacher', 'parent', 'admin']
+        && data.role is string && data.role in ['student', 'teacher', 'parent', 'admin', 'headmaster', 'accountant']
+        && (!('accountStatus' in data) || (data.accountStatus is string && data.accountStatus in ['active', 'inactive', 'suspended']))
+        && (!('department' in data) || (data.department is string && data.department.size() <= 100))
         && (!('photo' in data) || (data.photo is string && data.photo.size() <= 600000))
         && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
         && (!('designation' in data) || (data.designation is string && data.designation.size() <= 150))
@@ -294,7 +325,7 @@ service cloud.firestore {
 
     function isValidStudent(data) {
       return data.keys().hasAll(['id', 'roll', 'name', 'classId', 'section', 'guardianMobile', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'roll', 'name', 'classId', 'section', 'guardianMobile', 'guardianName', 'photo', 'registrationNo', 'registrationDate', 'session', 'cardIssueDate', 'cardValidUpto', 'bloodGroup', 'admitCardApproved', 'admitCardTerm', 'admitCardApprovedAt', 'studentUid', 'allowedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'roll', 'name', 'classId', 'section', 'guardianMobile', 'guardianName', 'photo', 'registrationNo', 'registrationDate', 'session', 'cardIssueDate', 'cardValidUpto', 'bloodGroup', 'admitCardApproved', 'admitCardTerm', 'admitCardApprovedAt', 'documentApproved', 'certificateAuthorized', 'studentUid', 'allowedUids', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.roll is string && data.roll.size() >= 1 && data.roll.size() <= 20
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
@@ -312,6 +343,8 @@ service cloud.firestore {
         && (!('admitCardApproved' in data) || data.admitCardApproved is bool)
         && (!('admitCardTerm' in data) || (data.admitCardTerm is string && data.admitCardTerm.size() <= 100))
         && (!('admitCardApprovedAt' in data) || (data.admitCardApprovedAt is string && data.admitCardApprovedAt.size() <= 40))
+        && (!('documentApproved' in data) || data.documentApproved is bool)
+        && (!('certificateAuthorized' in data) || data.certificateAuthorized is bool)
         && (!('studentUid' in data) || isValidId(data.studentUid))
         && (!('allowedUids' in data) || isAllowedUidsList(data.allowedUids))
         && data.createdAt is timestamp
@@ -387,7 +420,7 @@ service cloud.firestore {
 
     function isValidExamMark(data) {
       return data.keys().hasAll(['id', 'examTerm', 'classId', 'subject', 'studentId', 'studentName', 'roll', 'totalMarks', 'obtainedMarks', 'grade', 'enteredBy', 'isPublished', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'examTerm', 'classId', 'subject', 'studentId', 'studentName', 'roll', 'totalMarks', 'obtainedMarks', 'grade', 'enteredBy', 'allowedUids', 'isPublished', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'examTerm', 'classId', 'subject', 'studentId', 'studentName', 'roll', 'totalMarks', 'obtainedMarks', 'grade', 'enteredBy', 'approvalStatus', 'approvedBy', 'approvedAt', 'allowedUids', 'isPublished', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.examTerm is string && data.examTerm.size() >= 1 && data.examTerm.size() <= 100
         && data.classId is string && data.classId in ['6', '7', '8', '9', '10']
@@ -399,6 +432,9 @@ service cloud.firestore {
         && (data.obtainedMarks is int || data.obtainedMarks is float) && data.obtainedMarks >= 0 && data.obtainedMarks <= data.totalMarks
         && data.grade is string && data.grade.size() >= 1 && data.grade.size() <= 8
         && data.enteredBy is string && data.enteredBy.size() >= 1 && data.enteredBy.size() <= 150
+        && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 150))
+        && (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 40))
         && (!('allowedUids' in data) || isAllowedUidsList(data.allowedUids))
         && data.isPublished is bool
         && data.createdAt is timestamp
@@ -446,7 +482,7 @@ service cloud.firestore {
 
     function isValidExamRoutine(data) {
       return data.keys().hasAll(['id', 'examTerm', 'classId', 'subject', 'date', 'time', 'isPublic', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'examTerm', 'classId', 'subject', 'date', 'time', 'room', 'isPublic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'examTerm', 'classId', 'subject', 'date', 'time', 'room', 'approvalStatus', 'approvedBy', 'approvedAt', 'isPublic', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && data.examTerm is string && data.examTerm.size() >= 1 && data.examTerm.size() <= 100
         && data.classId is string && data.classId in ['6', '7', '8', '9', '10']
@@ -454,6 +490,9 @@ service cloud.firestore {
         && data.date is string && data.date.size() >= 4 && data.date.size() <= 32
         && data.time is string && data.time.size() >= 1 && data.time.size() <= 64
         && (!('room' in data) || (data.room is string && data.room.size() <= 64))
+        && (!('approvalStatus' in data) || (data.approvalStatus is string && data.approvalStatus in ['pending', 'approved', 'rejected']))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 150))
+        && (!('approvedAt' in data) || (data.approvedAt is string && data.approvedAt.size() <= 40))
         && data.isPublic is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -591,7 +630,7 @@ service cloud.firestore {
         && isValidId(data.actorUid)
         && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 150
         && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 150
-        && data.actorRole is string && data.actorRole in ['student', 'teacher', 'parent', 'admin']
+        && data.actorRole is string && data.actorRole in ['student', 'teacher', 'parent', 'admin', 'headmaster', 'accountant']
         && data.action is string && data.action.size() >= 2 && data.action.size() <= 64
         && data.targetCollection is string && data.targetCollection.size() >= 1 && data.targetCollection.size() <= 64
         && data.targetId is string && data.targetId.size() >= 1 && data.targetId.size() <= 128
@@ -602,7 +641,7 @@ service cloud.firestore {
 
     function isValidFeeRecord(data) {
       return data.keys().hasAll(['id', 'studentId', 'studentName', 'classId', 'roll', 'title', 'category', 'amount', 'paidAmount', 'dueDate', 'status', 'recordedBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'studentId', 'studentName', 'classId', 'roll', 'title', 'category', 'billingMonth', 'amount', 'paidAmount', 'dueDate', 'status', 'paymentMethod', 'receiptNo', 'paidDate', 'recordedBy', 'allowedUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'studentId', 'studentName', 'classId', 'roll', 'title', 'category', 'billingMonth', 'amount', 'discountAmount', 'discountReason', 'paidAmount', 'dueDate', 'status', 'paymentMethod', 'transactionRef', 'verificationStatus', 'verifiedBy', 'receiptNo', 'paidDate', 'recordedBy', 'allowedUids', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isValidId(data.studentId)
         && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 150
@@ -612,10 +651,15 @@ service cloud.firestore {
         && data.category is string && data.category in ['Tuition', 'Exam', 'Admission', 'Library', 'Lab', 'Sports', 'Other']
         && (!('billingMonth' in data) || (data.billingMonth is string && data.billingMonth.size() <= 64))
         && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 500000
+        && (!('discountAmount' in data) || ((data.discountAmount is int || data.discountAmount is float) && data.discountAmount >= 0 && data.discountAmount <= data.amount))
+        && (!('discountReason' in data) || (data.discountReason is string && data.discountReason.size() <= 200))
         && (data.paidAmount is int || data.paidAmount is float) && data.paidAmount >= 0 && data.paidAmount <= data.amount
         && data.dueDate is string && data.dueDate.size() >= 4 && data.dueDate.size() <= 32
         && data.status is string && data.status in ['pending', 'partial', 'paid', 'waived']
         && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod in ['Cash', 'bKash', 'Nagad', 'Bank', 'Online']))
+        && (!('transactionRef' in data) || (data.transactionRef is string && data.transactionRef.size() <= 100))
+        && (!('verificationStatus' in data) || (data.verificationStatus is string && data.verificationStatus in ['pending', 'verified', 'rejected']))
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 150))
         && (!('receiptNo' in data) || (data.receiptNo is string && data.receiptNo.size() <= 64))
         && (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 32))
         && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 150
@@ -630,7 +674,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 250
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000
-        && data.targetRole is string && data.targetRole in ['all', 'student', 'parent', 'teacher']
+        && data.targetRole is string && data.targetRole in ['all', 'student', 'parent', 'teacher', 'headmaster', 'accountant']
         && (!('classId' in data) || (data.classId is string && data.classId in ['all', '6', '7', '8', '9', '10']))
         && data.priority is string && data.priority in ['normal', 'urgent']
         && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 150
@@ -646,6 +690,176 @@ service cloud.firestore {
         && data.schedule is list && data.schedule.size() >= 1 && data.schedule.size() <= 7
         && data.schedule[0] is map
         && data.isPublic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAcademicSession(data) {
+      return data.keys().hasAll(['id', 'name', 'startDate', 'endDate', 'isCurrent', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'startDate', 'endDate', 'isCurrent', 'status', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.startDate is string && data.startDate.size() >= 4 && data.startDate.size() <= 32
+        && data.endDate is string && data.endDate.size() >= 4 && data.endDate.size() <= 32
+        && data.isCurrent is bool
+        && data.status is string && data.status in ['active', 'archived', 'upcoming']
+        && (!('isPublic' in data) || data.isPublic is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffMember(data) {
+      return data.keys().hasAll(['id', 'staffCode', 'name', 'roleTitle', 'department', 'phone', 'monthlySalary', 'joinDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'staffCode', 'name', 'roleTitle', 'department', 'phone', 'email', 'bloodGroup', 'monthlySalary', 'joinDate', 'cardIssueDate', 'cardValidUpto', 'photo', 'status', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.staffCode is string && data.staffCode.size() >= 1 && data.staffCode.size() <= 40
+        && isLocalizedString(data.name, 200)
+        && isLocalizedString(data.roleTitle, 200)
+        && data.department is string && data.department.size() >= 1 && data.department.size() <= 100
+        && data.phone is string && data.phone.size() >= 6 && data.phone.size() <= 40
+        && (!('email' in data) || (data.email is string && data.email.size() <= 150))
+        && (!('bloodGroup' in data) || (data.bloodGroup is string && data.bloodGroup.size() <= 16))
+        && (data.monthlySalary is int || data.monthlySalary is float) && data.monthlySalary >= 0 && data.monthlySalary <= 1000000
+        && data.joinDate is string && data.joinDate.size() >= 4 && data.joinDate.size() <= 32
+        && (!('cardIssueDate' in data) || (data.cardIssueDate is string && data.cardIssueDate.size() <= 32))
+        && (!('cardValidUpto' in data) || (data.cardValidUpto is string && data.cardValidUpto.size() <= 32))
+        && (!('photo' in data) || (data.photo is string && data.photo.size() <= 600000))
+        && data.status is string && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTeacherAttendance(data) {
+      return data.keys().hasAll(['id', 'date', 'personId', 'personName', 'personType', 'status', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'date', 'personId', 'personName', 'personType', 'designation', 'status', 'checkInTime', 'remarks', 'recordedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.date is string && data.date.size() >= 4 && data.date.size() <= 32
+        && isValidId(data.personId)
+        && data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 150
+        && data.personType is string && data.personType in ['teacher', 'staff']
+        && (!('designation' in data) || (data.designation is string && data.designation.size() <= 150))
+        && data.status is string && data.status in ['present', 'absent', 'late', 'leave']
+        && (!('checkInTime' in data) || (data.checkInTime is string && data.checkInTime.size() <= 32))
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 300))
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDisciplinaryRecord(data) {
+      return data.keys().hasAll(['id', 'studentId', 'studentName', 'classId', 'roll', 'incidentDate', 'category', 'severity', 'description', 'status', 'reportedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'studentId', 'studentName', 'classId', 'roll', 'incidentDate', 'category', 'severity', 'description', 'actionTaken', 'status', 'reportedBy', 'reviewedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 150
+        && data.classId is string && data.classId in ['6', '7', '8', '9', '10']
+        && data.roll is string && data.roll.size() >= 1 && data.roll.size() <= 20
+        && data.incidentDate is string && data.incidentDate.size() >= 4 && data.incidentDate.size() <= 32
+        && data.category is string && data.category in ['Conduct', 'Attendance', 'Academic', 'DressCode', 'Other']
+        && data.severity is string && data.severity in ['low', 'medium', 'high']
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 1500
+        && (!('actionTaken' in data) || (data.actionTaken is string && data.actionTaken.size() <= 500))
+        && data.status is string && data.status in ['open', 'reviewed', 'resolved']
+        && data.reportedBy is string && data.reportedBy.size() >= 1 && data.reportedBy.size() <= 150
+        && (!('reviewedBy' in data) || (data.reviewedBy is string && data.reviewedBy.size() <= 150))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseRecord(data) {
+      return data.keys().hasAll(['id', 'title', 'category', 'amount', 'expenseDate', 'paymentMethod', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'category', 'amount', 'expenseDate', 'vendor', 'paymentMethod', 'voucherNo', 'approvedBy', 'description', 'recordedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category is string && data.category in ['Utilities', 'Maintenance', 'Supplies', 'Events', 'Transport', 'Equipment', 'Other']
+        && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 5000000
+        && data.expenseDate is string && data.expenseDate.size() >= 4 && data.expenseDate.size() <= 32
+        && (!('vendor' in data) || (data.vendor is string && data.vendor.size() <= 150))
+        && data.paymentMethod is string && data.paymentMethod in ['Cash', 'bKash', 'Nagad', 'Bank', 'Online']
+        && (!('voucherNo' in data) || (data.voucherNo is string && data.voucherNo.size() <= 64))
+        && (!('approvedBy' in data) || (data.approvedBy is string && data.approvedBy.size() <= 150))
+        && (!('description' in data) || (data.description is string && data.description.size() <= 1000))
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalaryRecord(data) {
+      return data.keys().hasAll(['id', 'staffId', 'staffName', 'staffRole', 'designation', 'billingMonth', 'baseSalary', 'netPaid', 'status', 'recordedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'staffId', 'staffName', 'staffRole', 'designation', 'billingMonth', 'baseSalary', 'bonus', 'deduction', 'netPaid', 'status', 'paymentMethod', 'paidDate', 'voucherNo', 'recordedBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.staffId)
+        && data.staffName is string && data.staffName.size() >= 1 && data.staffName.size() <= 150
+        && data.staffRole is string && data.staffRole in ['teacher', 'staff']
+        && data.designation is string && data.designation.size() >= 1 && data.designation.size() <= 150
+        && data.billingMonth is string && data.billingMonth.size() >= 3 && data.billingMonth.size() <= 64
+        && (data.baseSalary is int || data.baseSalary is float) && data.baseSalary >= 0 && data.baseSalary <= 1000000
+        && (!('bonus' in data) || ((data.bonus is int || data.bonus is float) && data.bonus >= 0 && data.bonus <= 500000))
+        && (!('deduction' in data) || ((data.deduction is int || data.deduction is float) && data.deduction >= 0 && data.deduction <= 500000))
+        && (data.netPaid is int || data.netPaid is float) && data.netPaid >= 0 && data.netPaid <= 1500000
+        && data.status is string && data.status in ['pending', 'paid']
+        && (!('paymentMethod' in data) || (data.paymentMethod is string && data.paymentMethod in ['Cash', 'bKash', 'Nagad', 'Bank', 'Online']))
+        && (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 32))
+        && (!('voucherNo' in data) || (data.voucherNo is string && data.voucherNo.size() <= 64))
+        && data.recordedBy is string && data.recordedBy.size() >= 1 && data.recordedBy.size() <= 150
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFeeStructureItem(data) {
+      return data.keys().hasAll(['id', 'classId', 'title', 'category', 'amount', 'frequency', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'classId', 'title', 'category', 'amount', 'frequency', 'isActive', 'isPublic', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.classId is string && data.classId in ['all', '6', '7', '8', '9', '10']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.category is string && data.category in ['Tuition', 'Exam', 'Admission', 'Library', 'Lab', 'Sports', 'Other']
+        && (data.amount is int || data.amount is float) && data.amount >= 0 && data.amount <= 500000
+        && data.frequency is string && data.frequency in ['Monthly', 'One-Time', 'Term']
+        && data.isActive is bool
+        && (!('isPublic' in data) || data.isPublic is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCertificateRecord(data) {
+      return data.keys().hasAll(['id', 'certificateNo', 'type', 'studentId', 'studentName', 'classId', 'roll', 'registrationNo', 'session', 'issueDate', 'authorizedBy', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'certificateNo', 'type', 'studentId', 'studentName', 'classId', 'roll', 'registrationNo', 'session', 'issueDate', 'authorizedBy', 'status', 'remarks', 'allowedUids', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.certificateNo is string && data.certificateNo.size() >= 1 && data.certificateNo.size() <= 64
+        && data.type is string && data.type in ['Transfer', 'Character', 'Testimonial', 'Bonafide']
+        && isValidId(data.studentId)
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 150
+        && data.classId is string && data.classId in ['6', '7', '8', '9', '10']
+        && data.roll is string && data.roll.size() >= 1 && data.roll.size() <= 20
+        && data.registrationNo is string && data.registrationNo.size() >= 1 && data.registrationNo.size() <= 64
+        && data.session is string && data.session.size() >= 2 && data.session.size() <= 16
+        && data.issueDate is string && data.issueDate.size() >= 4 && data.issueDate.size() <= 32
+        && data.authorizedBy is string && data.authorizedBy.size() >= 1 && data.authorizedBy.size() <= 150
+        && data.status is string && data.status in ['pending', 'issued', 'revoked']
+        && (!('remarks' in data) || (data.remarks is string && data.remarks.size() <= 500))
+        && (!('allowedUids' in data) || isAllowedUidsList(data.allowedUids))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeetingRequest(data) {
+      return data.keys().hasAll(['id', 'parentName', 'studentName', 'classId', 'roll', 'teacherName', 'preferredDate', 'preferredTime', 'topic', 'status', 'createdDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerUid', 'parentName', 'studentId', 'studentName', 'classId', 'roll', 'teacherId', 'teacherName', 'preferredDate', 'preferredTime', 'topic', 'status', 'replyNote', 'createdDate', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128))
+        && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 150
+        && (!('studentId' in data) || (data.studentId is string && data.studentId.size() <= 128))
+        && data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 150
+        && data.classId is string && data.classId in ['6', '7', '8', '9', '10']
+        && data.roll is string && data.roll.size() >= 1 && data.roll.size() <= 20
+        && (!('teacherId' in data) || (data.teacherId is string && data.teacherId.size() <= 128))
+        && data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 150
+        && data.preferredDate is string && data.preferredDate.size() >= 4 && data.preferredDate.size() <= 32
+        && data.preferredTime is string && data.preferredTime.size() >= 1 && data.preferredTime.size() <= 64
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 300
+        && data.status is string && data.status in ['pending', 'approved', 'completed', 'declined']
+        && (!('replyNote' in data) || (data.replyNote is string && data.replyNote.size() <= 500))
+        && data.createdDate is string && data.createdDate.size() >= 4 && data.createdDate.size() <= 32
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -692,8 +906,8 @@ service cloud.firestore {
     }
 
     match /teachers/{teacherId} {
-      allow get: if isValidId(teacherId) && (existing().isPublic == true || isTeacher());
-      allow list: if existing().isPublic == true || isTeacher();
+      allow get: if isValidId(teacherId) && (existing().isPublic == true || isTeacher() || isAccountant());
+      allow list: if existing().isPublic == true || isTeacher() || isAccountant();
       allow create: if isAdmin() && isValidId(teacherId) && isValidTeacher(incoming()) && incoming().id == teacherId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isValidId(teacherId)
         && isValidTeacher(incoming())
@@ -703,8 +917,8 @@ service cloud.firestore {
         && (
           isAdmin()
           || (
-            isHeadTeacher()
-            && incoming().diff(existing()).affectedKeys().hasOnly(['assignedClass', 'teachingClasses', 'teachingSubjects', 'updatedAt'])
+            isHeadmaster()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['assignedClass', 'teachingClasses', 'teachingSubjects', 'department', 'updatedAt'])
           )
           || (
             isTeacher()
@@ -714,7 +928,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(teacherId);
     }
 
-    // Digital Library & Study Materials (Admin & Teacher upload)
+    // Digital Library & Study Materials (Admin, Headmaster & Teacher upload)
     match /ebooks/{ebookId} {
       allow get: if isValidId(ebookId) && (existing().isPublic == true || isTeacher());
       allow list: if existing().isPublic == true || isTeacher();
@@ -724,38 +938,38 @@ service cloud.firestore {
     }
 
     match /gallery/{itemId} {
-      allow get: if isValidId(itemId) && (existing().isPublic == true || isAdmin());
-      allow list: if existing().isPublic == true || isAdmin();
-      allow create: if isAdmin() && isValidId(itemId) && isValidGalleryItem(incoming()) && incoming().id == itemId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(itemId) && isValidGalleryItem(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow get: if isValidId(itemId) && (existing().isPublic == true || isHeadmaster());
+      allow list: if existing().isPublic == true || isHeadmaster();
+      allow create: if isHeadmaster() && isValidId(itemId) && isValidGalleryItem(incoming()) && incoming().id == itemId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(itemId) && isValidGalleryItem(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(itemId);
     }
 
     match /holidays/{holidayId} {
-      allow get: if isValidId(holidayId) && (existing().isPublic == true || isAdmin());
-      allow list: if existing().isPublic == true || isAdmin();
-      allow create: if isAdmin() && isValidId(holidayId) && isValidHoliday(incoming()) && incoming().id == holidayId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(holidayId) && isValidHoliday(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
-      allow delete: if isAdmin() && isValidId(holidayId);
+      allow get: if isValidId(holidayId) && (existing().isPublic == true || isHeadmaster());
+      allow list: if existing().isPublic == true || isHeadmaster();
+      allow create: if isHeadmaster() && isValidId(holidayId) && isValidHoliday(incoming()) && incoming().id == holidayId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(holidayId) && isValidHoliday(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isHeadmaster() && isValidId(holidayId);
     }
 
-    // PII Protected: Admissions
+    // PII Protected: Admissions (Headmaster & Super Admin review & verify documents)
     match /admissions/{appId} {
-      allow get: if isValidId(appId) && ((isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isAdmin());
-      allow list: if (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isAdmin();
+      allow get: if isValidId(appId) && ((isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isHeadmaster());
+      allow list: if (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isHeadmaster();
       allow create: if isValidId(appId)
         && isValidAdmission(incoming())
         && incoming().appId == appId
         && incoming().status == 'pending'
         && incoming().createdAt == request.time
         && (!('ownerUid' in incoming()) || (isSignedIn() && incoming().ownerUid == request.auth.uid));
-      allow update: if isAdmin()
+      allow update: if isHeadmaster()
         && isValidId(appId)
         && isValidAdmission(incoming())
         && incoming().appId == existing().appId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'documentVerified', 'verifiedBy', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(appId);
     }
 
@@ -819,13 +1033,13 @@ service cloud.firestore {
       allow delete: if isBootstrappedAdmin() && isValidId(uid);
     }
 
-    // Teacher & Student Portal Collections (Isolated PII & Results)
+    // Teacher, Accountant, Headmaster & Student Portal Collections (Isolated PII & Results)
     match /students/{studentId} {
-      allow get: if isValidId(studentId) && (isTeacher() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids));
-      allow list: if isTeacher() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids);
+      allow get: if isValidId(studentId) && (isTeacher() || isAccountant() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids));
+      allow list: if isTeacher() || isAccountant() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids);
       allow create: if isTeacher() && isValidId(studentId) && isValidStudent(incoming()) && incoming().id == studentId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isTeacher() && isValidId(studentId) && isValidStudent(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
-      allow delete: if isTeacher() && isValidId(studentId);
+      allow delete: if isAdmin() && isValidId(studentId);
     }
 
     match /attendance/{attendanceId} {
@@ -912,19 +1126,19 @@ service cloud.firestore {
     match /subjects/{subjectId} {
       allow get: if isValidId(subjectId) && (existing().isPublic == true || isTeacher());
       allow list: if existing().isPublic == true || isTeacher();
-      allow create: if isAdmin() && isValidId(subjectId) && isValidSubject(incoming()) && incoming().id == subjectId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isAdmin() && isValidId(subjectId) && isValidSubject(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow create: if isHeadmaster() && isValidId(subjectId) && isValidSubject(incoming()) && incoming().id == subjectId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(subjectId) && isValidSubject(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(subjectId);
     }
 
     match /parentMessages/{messageId} {
       allow get: if isValidId(messageId) && (
         (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid)
-        || isAdmin()
+        || isHeadmaster()
         || (isTeacher() && 'recipientUid' in existing() && existing().recipientUid == request.auth.uid)
       );
       allow list: if (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid)
-        || isAdmin()
+        || isHeadmaster()
         || (isTeacher() && 'recipientUid' in existing() && existing().recipientUid == request.auth.uid);
       allow create: if isSignedIn()
         && isValidId(messageId)
@@ -934,7 +1148,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('ownerUid' in incoming()) || incoming().ownerUid == request.auth.uid);
-      allow update: if (isAdmin() || (isTeacher() && 'recipientUid' in existing() && existing().recipientUid == request.auth.uid))
+      allow update: if (isHeadmaster() || (isTeacher() && 'recipientUid' in existing() && existing().recipientUid == request.auth.uid))
         && isValidId(messageId)
         && isValidParentMessage(incoming())
         && incoming().id == existing().id
@@ -945,16 +1159,16 @@ service cloud.firestore {
     }
 
     match /alumni/{alumniId} {
-      allow get: if isValidId(alumniId) && ((existing().isPublic == true && existing().status == 'approved') || isAdmin() || (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid));
-      allow list: if (existing().isPublic == true && existing().status == 'approved') || isAdmin() || (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid);
+      allow get: if isValidId(alumniId) && ((existing().isPublic == true && existing().status == 'approved') || isHeadmaster() || (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid));
+      allow list: if (existing().isPublic == true && existing().status == 'approved') || isHeadmaster() || (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid);
       allow create: if isValidId(alumniId)
         && isValidAlumniProfile(incoming())
         && incoming().id == alumniId
-        && (isAdmin() || (incoming().status == 'pending' && incoming().isPublic == false))
+        && (isHeadmaster() || (incoming().status == 'pending' && incoming().isPublic == false))
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('ownerUid' in incoming()) || (isSignedIn() && incoming().ownerUid == request.auth.uid));
-      allow update: if isAdmin()
+      allow update: if isHeadmaster()
         && isValidId(alumniId)
         && isValidAlumniProfile(incoming())
         && incoming().id == existing().id
@@ -964,8 +1178,8 @@ service cloud.firestore {
     }
 
     match /teacherLeaves/{leaveId} {
-      allow get: if isValidId(leaveId) && ((isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isAdmin());
-      allow list: if (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isAdmin();
+      allow get: if isValidId(leaveId) && ((isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isHeadmaster());
+      allow list: if (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isHeadmaster();
       allow create: if isTeacher()
         && isValidId(leaveId)
         && isValidTeacherLeave(incoming())
@@ -974,7 +1188,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && (!('ownerUid' in incoming()) || incoming().ownerUid == request.auth.uid);
-      allow update: if isAdmin()
+      allow update: if isHeadmaster()
         && isValidId(leaveId)
         && isValidTeacherLeave(incoming())
         && incoming().id == existing().id
@@ -1014,7 +1228,7 @@ service cloud.firestore {
         && incoming().appId == appId
         && incoming().status == 'pending'
         && incoming().updatedAt == request.time;
-      allow update: if isAdmin()
+      allow update: if isHeadmaster()
         && isValidId(appId)
         && isValidAdmissionStatus(incoming())
         && incoming().appId == existing().appId
@@ -1023,7 +1237,7 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(appId);
     }
 
-    // Parent-Student Link Requests (Parent creates pending, Teacher/Admin verifies)
+    // Parent-Student Link Requests (Parent creates pending, Teacher/Headmaster/Admin verifies)
     match /parent_student_links/{linkId} {
       allow get: if isValidId(linkId) && ((isSignedIn() && existing().parentUid == request.auth.uid) || isTeacher());
       allow list: if (isSignedIn() && existing().parentUid == request.auth.uid) || isTeacher();
@@ -1050,7 +1264,7 @@ service cloud.firestore {
     match /audit_logs/{logId} {
       allow get: if isValidId(logId) && isAdmin();
       allow list: if isAdmin();
-      allow create: if isTeacher()
+      allow create: if (isTeacher() || isAccountant())
         && isValidId(logId)
         && isValidAuditLog(incoming())
         && incoming().id == logId
@@ -1059,31 +1273,125 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // Student Fee & Payment Ledger (Isolated per-student access)
+    // Student Fee & Payment Ledger (Accountant, Staff & Isolated per-student access)
     match /fee_records/{feeId} {
-      allow get: if isValidId(feeId) && (isTeacher() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids));
-      allow list: if isTeacher() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids);
-      allow create: if isTeacher() && isValidId(feeId) && isValidFeeRecord(incoming()) && incoming().id == feeId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
-      allow update: if isTeacher() && isValidId(feeId) && isValidFeeRecord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
-      allow delete: if isTeacher() && isValidId(feeId);
+      allow get: if isValidId(feeId) && (isAccountant() || isTeacher() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids));
+      allow list: if isAccountant() || isTeacher() || (isSignedIn() && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids);
+      allow create: if (isAccountant() || isTeacher()) && isValidId(feeId) && isValidFeeRecord(incoming()) && incoming().id == feeId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if (isAccountant() || isTeacher()) && isValidId(feeId) && isValidFeeRecord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if (isAccountant() || isAdmin()) && isValidId(feeId);
     }
 
     // Targeted Portal Notifications (Role & Class Broadcasts)
     match /portal_notifications/{notifId} {
-      allow get: if isValidId(notifId) && (existing().targetRole == 'all' || isSignedIn() || isTeacher());
-      allow list: if existing().targetRole == 'all' || isSignedIn() || isTeacher();
-      allow create: if isTeacher() && isValidId(notifId) && isValidPortalNotification(incoming()) && incoming().id == notifId && incoming().createdAt == request.time;
+      allow get: if isValidId(notifId) && (existing().targetRole == 'all' || isSignedIn() || isTeacher() || isAccountant());
+      allow list: if existing().targetRole == 'all' || isSignedIn() || isTeacher() || isAccountant();
+      allow create: if (isTeacher() || isAccountant()) && isValidId(notifId) && isValidPortalNotification(incoming()) && incoming().id == notifId && incoming().createdAt == request.time;
       allow update: if false;
-      allow delete: if isTeacher() && isValidId(notifId);
+      allow delete: if (isTeacher() || isAccountant()) && isValidId(notifId);
     }
 
-    // Dynamic Class Routine Schedules (Teacher & Admin managed, Public read)
+    // Dynamic Class Routine Schedules (Teacher, Headmaster & Admin managed, Public read)
     match /classRoutines/{classId} {
       allow get: if isValidId(classId) && (existing().isPublic == true || isTeacher());
       allow list: if existing().isPublic == true || isTeacher();
       allow create: if isTeacher() && isValidId(classId) && classId in ['6', '7', '8', '9', '10'] && isValidClassRoutine(incoming()) && incoming().classId == classId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
       allow update: if isTeacher() && isValidId(classId) && classId in ['6', '7', '8', '9', '10'] && isValidClassRoutine(incoming()) && incoming().classId == existing().classId && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(classId);
+    }
+
+    // Academic Sessions (Headmaster & Super Admin managed)
+    match /academic_sessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (existing().isPublic == true || isTeacher() || isAccountant());
+      allow list: if existing().isPublic == true || isTeacher() || isAccountant();
+      allow create: if isHeadmaster() && isValidId(sessionId) && isValidAcademicSession(incoming()) && incoming().id == sessionId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(sessionId) && isValidAcademicSession(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(sessionId);
+    }
+
+    // Non-Teaching Staff Directory (Super Admin, Headmaster & Accountant read)
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && (isHeadmaster() || isAccountant());
+      allow list: if isHeadmaster() || isAccountant();
+      allow create: if isHeadmaster() && isValidId(staffId) && isValidStaffMember(incoming()) && incoming().id == staffId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(staffId) && isValidStaffMember(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(staffId);
+    }
+
+    // Daily Faculty & Staff Attendance (Headmaster & Super Admin manage, Teachers view)
+    match /teacher_attendance/{recordId} {
+      allow get: if isValidId(recordId) && isTeacher();
+      allow list: if isTeacher();
+      allow create: if isHeadmaster() && isValidId(recordId) && isValidTeacherAttendance(incoming()) && incoming().id == recordId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(recordId) && isValidTeacherAttendance(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    // Student Disciplinary Records (Teachers report, Headmaster/Admin review & resolve)
+    match /disciplinary_records/{recordId} {
+      allow get: if isValidId(recordId) && isTeacher();
+      allow list: if isTeacher();
+      allow create: if isTeacher() && isValidId(recordId) && isValidDisciplinaryRecord(incoming()) && incoming().id == recordId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(recordId) && isValidDisciplinaryRecord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(recordId);
+    }
+
+    // School Operational Expenses (Accountant & Super Admin only)
+    match /expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAccountant();
+      allow list: if isAccountant();
+      allow create: if isAccountant() && isValidId(expenseId) && isValidExpenseRecord(incoming()) && incoming().id == expenseId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAccountant() && isValidId(expenseId) && isValidExpenseRecord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAccountant() && isValidId(expenseId);
+    }
+
+    // Monthly Teacher & Staff Payroll Salaries (Accountant & Super Admin only)
+    match /salaries/{salaryId} {
+      allow get: if isValidId(salaryId) && isAccountant();
+      allow list: if isAccountant();
+      allow create: if isAccountant() && isValidId(salaryId) && isValidSalaryRecord(incoming()) && incoming().id == salaryId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAccountant() && isValidId(salaryId) && isValidSalaryRecord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAccountant() && isValidId(salaryId);
+    }
+
+    // Standardized Class Fee Structures (Accountant & Super Admin manage, Staff & Students read active)
+    match /fee_structures/{structureId} {
+      allow get: if isValidId(structureId) && (isAccountant() || isTeacher() || (isSignedIn() && existing().isActive == true));
+      allow list: if isAccountant() || isTeacher() || (isSignedIn() && existing().isActive == true);
+      allow create: if isAccountant() && isValidId(structureId) && isValidFeeStructureItem(incoming()) && incoming().id == structureId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAccountant() && isValidId(structureId) && isValidFeeStructureItem(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAccountant() && isValidId(structureId);
+    }
+
+    // Authorized Student Certificates (Headmaster & Super Admin issue, Students/Guardians read own issued)
+    match /certificates/{certId} {
+      allow get: if isValidId(certId) && (isTeacher() || (isSignedIn() && existing().status == 'issued' && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids));
+      allow list: if isTeacher() || (isSignedIn() && existing().status == 'issued' && 'allowedUids' in existing() && request.auth.uid in existing().allowedUids);
+      allow create: if isHeadmaster() && isValidId(certId) && isValidCertificateRecord(incoming()) && incoming().id == certId && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isHeadmaster() && isValidId(certId) && isValidCertificateRecord(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(certId);
+    }
+
+    // Guardian Meeting Requests (Guardian creates pending, Teacher/Headmaster reviews)
+    match /meeting_requests/{requestId} {
+      allow get: if isValidId(requestId) && ((isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isTeacher());
+      allow list: if (isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid) || isTeacher();
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidMeetingRequest(incoming())
+        && incoming().id == requestId
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('ownerUid' in incoming()) || incoming().ownerUid == request.auth.uid);
+      allow update: if isTeacher()
+        && isValidId(requestId)
+        && isValidMeetingRequest(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'replyNote', 'updatedAt']);
+      allow delete: if isValidId(requestId) && ((isSignedIn() && 'ownerUid' in existing() && existing().ownerUid == request.auth.uid && existing().status == 'pending') || isAdmin());
     }
   }
 }

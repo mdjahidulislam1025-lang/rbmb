@@ -1,7 +1,8 @@
 
 export type Language = 'bn' | 'en';
 export type ThemeMode = 'light' | 'dark';
-export type UserRole = 'student' | 'teacher' | 'parent' | 'admin';
+export type UserRole = 'student' | 'teacher' | 'parent' | 'admin' | 'headmaster' | 'accountant';
+export type AccountStatus = 'active' | 'inactive' | 'suspended';
 
 export interface LocalizedString {
   bn: string;
@@ -82,6 +83,8 @@ export interface Teacher {
   teacherCode?: string;
   phone?: string;
   bloodGroup?: string;
+  department?: string;
+  monthlySalary?: number;
   assignedClass?: string;
   teachingClasses?: string[];
   teachingSubjects?: string[];
@@ -104,6 +107,8 @@ export interface ClassRoutine {
   isPublic?: boolean;
 }
 
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected';
+
 export interface ExamRoutineItem {
   id: string;
   examTerm: string;
@@ -112,6 +117,9 @@ export interface ExamRoutineItem {
   date: string;
   time: string;
   room?: string;
+  approvalStatus?: ApprovalStatus;
+  approvedBy?: string;
+  approvedAt?: string;
   isPublic?: boolean;
 }
 
@@ -195,6 +203,8 @@ export interface AdmissionApplication {
   address: string;
   prevSchool?: string;
   bloodGroup?: string;
+  documentVerified?: boolean;
+  verifiedBy?: string;
   status: 'pending' | 'approved' | 'rejected';
   submittedDate: string;
   ownerUid?: string;
@@ -226,6 +236,8 @@ export interface UserAccount {
   password?: string;
   passwordHash?: string;
   role: UserRole;
+  accountStatus?: AccountStatus;
+  department?: string;
   photo?: string;
   phone?: string;
   designation?: string;
@@ -252,6 +264,8 @@ export interface CloudUserProfile {
   name: string;
   email: string;
   role: UserRole;
+  accountStatus?: AccountStatus;
+  department?: string;
   photo?: string;
   phone?: string;
   designation?: string;
@@ -294,6 +308,8 @@ export interface SchoolStudent {
   admitCardApproved?: boolean;
   admitCardTerm?: string;
   admitCardApprovedAt?: string;
+  documentApproved?: boolean;
+  certificateAuthorized?: boolean;
   studentUid?: string;
   allowedUids?: string[];
 }
@@ -363,6 +379,9 @@ export interface ExamMark {
   obtainedMarks: number;
   grade: string;
   enteredBy: string;
+  approvalStatus?: ApprovalStatus;
+  approvedBy?: string;
+  approvedAt?: string;
   allowedUids?: string[];
   isPublished?: boolean;
 }
@@ -500,21 +519,164 @@ export interface FeeRecord {
   category: FeeCategory;
   billingMonth?: string;
   amount: number;
+  discountAmount?: number;
+  discountReason?: string;
   paidAmount: number;
   dueDate: string;
   status: FeeStatus;
   paymentMethod?: PaymentMethod;
+  transactionRef?: string;
+  verificationStatus?: 'pending' | 'verified' | 'rejected';
+  verifiedBy?: string;
   receiptNo?: string;
   paidDate?: string;
   recordedBy: string;
   allowedUids?: string[];
 }
 
+export interface FeeStructureItem {
+  id: string;
+  classId: string;
+  title: string;
+  category: FeeCategory;
+  amount: number;
+  frequency: 'Monthly' | 'One-Time' | 'Term';
+  isActive: boolean;
+  isPublic?: boolean;
+}
+
+export interface AcademicSession {
+  id: string;
+  name: string;
+  startDate: string;
+  endDate: string;
+  isCurrent: boolean;
+  status: 'active' | 'archived' | 'upcoming';
+  isPublic?: boolean;
+}
+
+export interface StaffMember {
+  id: string;
+  staffCode: string;
+  name: LocalizedString;
+  roleTitle: LocalizedString;
+  department: string;
+  phone: string;
+  email?: string;
+  bloodGroup?: string;
+  monthlySalary: number;
+  joinDate: string;
+  cardIssueDate?: string;
+  cardValidUpto?: string;
+  photo?: string;
+  status: 'active' | 'inactive';
+}
+
+export interface TeacherAttendanceRecord {
+  id: string;
+  date: string;
+  personId: string;
+  personName: string;
+  personType: 'teacher' | 'staff';
+  designation?: string;
+  status: 'present' | 'absent' | 'late' | 'leave';
+  checkInTime?: string;
+  remarks?: string;
+  recordedBy: string;
+}
+
+export interface DisciplinaryRecord {
+  id: string;
+  studentId: string;
+  studentName: string;
+  classId: string;
+  roll: string;
+  incidentDate: string;
+  category: 'Conduct' | 'Attendance' | 'Academic' | 'DressCode' | 'Other';
+  severity: 'low' | 'medium' | 'high';
+  description: string;
+  actionTaken?: string;
+  status: 'open' | 'reviewed' | 'resolved';
+  reportedBy: string;
+  reviewedBy?: string;
+}
+
+export type ExpenseCategory = 'Utilities' | 'Maintenance' | 'Supplies' | 'Events' | 'Transport' | 'Equipment' | 'Other';
+
+export interface ExpenseRecord {
+  id: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: number;
+  expenseDate: string;
+  vendor?: string;
+  paymentMethod: PaymentMethod;
+  voucherNo?: string;
+  approvedBy?: string;
+  description?: string;
+  recordedBy: string;
+}
+
+export interface SalaryRecord {
+  id: string;
+  staffId: string;
+  staffName: string;
+  staffRole: 'teacher' | 'staff';
+  designation: string;
+  billingMonth: string;
+  baseSalary: number;
+  bonus?: number;
+  deduction?: number;
+  netPaid: number;
+  status: 'pending' | 'paid';
+  paymentMethod?: PaymentMethod;
+  paidDate?: string;
+  voucherNo?: string;
+  recordedBy: string;
+}
+
+export type CertificateType = 'Transfer' | 'Character' | 'Testimonial' | 'Bonafide';
+
+export interface CertificateRecord {
+  id: string;
+  certificateNo: string;
+  type: CertificateType;
+  studentId: string;
+  studentName: string;
+  classId: string;
+  roll: string;
+  registrationNo: string;
+  session: string;
+  issueDate: string;
+  authorizedBy: string;
+  status: 'pending' | 'issued' | 'revoked';
+  remarks?: string;
+  allowedUids?: string[];
+}
+
+export interface MeetingRequest {
+  id: string;
+  ownerUid?: string;
+  parentName: string;
+  studentId?: string;
+  studentName: string;
+  classId: string;
+  roll: string;
+  teacherId?: string;
+  teacherName: string;
+  preferredDate: string;
+  preferredTime: string;
+  topic: string;
+  status: 'pending' | 'approved' | 'completed' | 'declined';
+  replyNote?: string;
+  createdDate: string;
+}
+
 export interface PortalNotification {
   id: string;
   title: string;
   message: string;
-  targetRole: 'all' | 'student' | 'parent' | 'teacher';
+  targetRole: 'all' | 'student' | 'parent' | 'teacher' | 'headmaster' | 'accountant';
   classId?: string;
   priority: 'normal' | 'urgent';
   senderName: string;
@@ -523,12 +685,16 @@ export interface PortalNotification {
 
 export type AuditAction =
   | 'ROLE_CHANGED'
+  | 'ACCOUNT_STATUS_CHANGED'
   | 'ADMISSION_STATUS_UPDATED'
   | 'ADMISSION_DELETED'
   | 'PARENT_LINK_REVIEWED'
   | 'MARKS_SAVED'
   | 'MARKS_DELETED'
+  | 'RESULT_APPROVED'
+  | 'EXAM_SCHEDULE_APPROVED'
   | 'ATTENDANCE_SAVED'
+  | 'TEACHER_ATTENDANCE_SAVED'
   | 'SETTINGS_UPDATED'
   | 'TEACHER_LEAVE_REVIEWED'
   | 'STUDENT_LEAVE_REVIEWED'
@@ -536,6 +702,14 @@ export type AuditAction =
   | 'FEE_CREATED'
   | 'FEE_UPDATED'
   | 'FEE_DELETED'
+  | 'FEE_STRUCTURE_UPDATED'
+  | 'EXPENSE_CREATED'
+  | 'SALARY_PAID'
+  | 'CERTIFICATE_ISSUED'
+  | 'DISCIPLINE_UPDATED'
+  | 'SESSION_UPDATED'
+  | 'STAFF_UPDATED'
+  | 'MEETING_UPDATED'
   | 'NOTIFICATION_SENT'
   | 'ROUTINE_UPDATED'
   | 'RECORD_DELETED';
@@ -552,4 +726,3 @@ export interface AuditLog {
   summary: string;
   createdDate: string;
 }
-

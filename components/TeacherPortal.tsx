@@ -67,6 +67,8 @@ import { StudentIdAdmitCard, CardMode } from './StudentIdAdmitCard';
 import { StudentCertificateModal } from './StudentCertificateModal';
 import { TeacherIdCardModal } from './TeacherIdCardModal';
 import { ClassTeacherAssignmentPanel } from './ClassTeacherAssignmentPanel';
+import { ErpShell, ErpNavItem, EmptyState } from './erp/ErpShell';
+import { AcademicOverviewChart } from './erp/ErpCharts';
 import {
   isHeadTeacherUser,
   resolveTeacherAssignedClass,
@@ -97,7 +99,9 @@ type TeacherTab =
   | 'online-exams'
   | 'parent-messages'
   | 'my-leave'
-  | 'student-leaves';
+  | 'student-leaves'
+  | 'my-attendance'
+  | 'discipline-meetings';
 
 export interface TeacherPortalProps {
   embedded?: boolean;
@@ -162,11 +166,15 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
     deletePortalNotification,
     classRoutines,
     saveClassRoutine,
+    teacherAttendance,
+    disciplinaryRecords,
+    addDisciplinaryRecord,
+    meetingRequests,
+    updateMeetingRequestStatus,
     settings,
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<TeacherTab>(embedded ? 'attendance' : 'overview');
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [rosterSearch, setRosterSearch] = useState('');
   const [dhakaClockText, setDhakaClockText] = useState(() => formatDhakaClock(lang));
@@ -177,6 +185,14 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
   const [idCardMode, setIdCardMode] = useState<CardMode>('admit');
   const [certStudent, setCertStudent] = useState<SchoolStudent | null>(null);
   const [teacherIdCardOpen, setTeacherIdCardOpen] = useState(false);
+  const [disciplineForm, setDisciplineForm] = useState({
+    studentId: '',
+    category: 'Conduct' as 'Conduct' | 'Attendance' | 'Academic' | 'DressCode' | 'Other',
+    severity: 'low' as 'low' | 'medium' | 'high',
+    description: '',
+    actionTaken: '',
+  });
+  const [meetingReplyDrafts, setMeetingReplyDrafts] = useState<Record<string, string>>({});
   const todayStr = getDhakaTodayISO();
 
   useEffect(() => {
@@ -629,6 +645,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
           grade: calculateGrade(num, safeTotal).grade,
           enteredBy: user?.name || 'Teacher',
           isPublished: true,
+          approvalStatus: isAdminUser ? 'approved' : 'pending',
         });
       }
     });
@@ -1027,7 +1044,67 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
       badge: visibleStudentLeaves.filter((l) => l.status === 'pending').length > 0 ? visibleStudentLeaves.filter((l) => l.status === 'pending').length : undefined,
       badgeTone: 'amber',
     },
+    { id: 'my-attendance', label: lang === 'bn' ? 'আমার উপস্থিতি' : 'My Attendance', icon: Clock },
+    {
+      id: 'discipline-meetings',
+      label: lang === 'bn' ? 'শৃঙ্খলা ও সাক্ষাৎ' : 'Discipline & Meetings',
+      icon: ShieldAlert,
+      badge:
+        meetingRequests.filter((m) => m.status === 'pending').length > 0
+          ? meetingRequests.filter((m) => m.status === 'pending').length
+          : undefined,
+      badgeTone: 'amber',
+    },
   ];
+
+  const myTeacherAttendanceLogs = useMemo(() => {
+    const pid = (resolvedTeacherCardProfile.id || '').toLowerCase();
+    const uid = (user?.userId || '').toLowerCase();
+    const uName = (user?.name || '').toLowerCase();
+    return teacherAttendance
+      .filter(
+        (ta) =>
+          ta.personId.toLowerCase() === pid ||
+          ta.personId.toLowerCase() === uid ||
+          (uName && ta.personName.toLowerCase() === uName)
+      )
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [teacherAttendance, resolvedTeacherCardProfile.id, user?.userId, user?.name]);
+
+  const myClassDisciplinaryRecords = useMemo(
+    () =>
+      disciplinaryRecords.filter((dr) => isHeadTeacher || accessibleClassIds.includes(dr.classId)),
+    [disciplinaryRecords, isHeadTeacher, accessibleClassIds]
+  );
+
+  const myMeetingRequests = useMemo(() => {
+    const pid = (resolvedTeacherCardProfile.id || '').toLowerCase();
+    const uid = (user?.userId || '').toLowerCase();
+    return meetingRequests.filter(
+      (mr) =>
+        isHeadTeacher ||
+        (mr.teacherId && (mr.teacherId.toLowerCase() === pid || mr.teacherId.toLowerCase() === uid)) ||
+        accessibleClassIds.includes(mr.classId)
+    );
+  }, [meetingRequests, isHeadTeacher, resolvedTeacherCardProfile.id, user?.userId, accessibleClassIds]);
+
+  const erpNavItems: ErpNavItem[] = tabs.map((tb) => {
+    const IconComp = tb.icon;
+    return {
+      id: tb.id,
+      label: tb.label,
+      icon: <IconComp className="w-4 h-4" />,
+      badge: tb.badge,
+      section:
+        tb.id === 'overview'
+          ? lang === 'bn' ? 'প্রধান' : 'Overview'
+          : ['attendance', 'homework', 'marks', 'online-exams', 'classes', 'class-teachers'].includes(tb.id)
+          ? lang === 'bn' ? 'শ্রেণী ও পরীক্ষা' : 'Teaching & Exams'
+          : ['fees', 'materials', 'notices'].includes(tb.id)
+          ? lang === 'bn' ? 'তথ্য ও রিসোর্স' : 'Resources & Ledger'
+          : lang === 'bn' ? 'যোগাযোগ ও ছুটি' : 'HR & Guardian Desk',
+    };
+  });
 
   const handleTeacherAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1187,58 +1264,26 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
       {/* OVERVIEW DASHBOARD */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* Campus Hero Welcome Banner */}
-          <div className="relative rounded-3xl overflow-hidden shadow-lg border border-emerald-900/20 min-h-[180px] flex items-center">
-            <img
-              src={settings.schoolPhoto || heroCampusImg}
-              alt="Campus"
-              className="absolute inset-0 w-full h-full object-cover"
-            />
-            <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-900/80 to-emerald-800/60" />
-            <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 text-white">
-              <div className="space-y-2 max-w-2xl">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-700/80 border border-emerald-400/30 text-[11px] font-extrabold tracking-wide">
-                  <ShieldCheck className="w-3.5 h-3.5 text-yellow-300" />
-                  <span>{teacherRoleTitle}</span>
+          {/* Campus Hero Welcome Banner (embedded only, ErpShell renders hero otherwise) */}
+          {embedded && (
+            <div className="relative rounded-3xl overflow-hidden shadow-lg border border-emerald-900/20 min-h-[180px] flex items-center">
+              <img
+                src={settings.schoolPhoto || heroCampusImg}
+                alt="Campus"
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-r from-emerald-950/92 via-emerald-900/80 to-emerald-800/60" />
+              <div className="relative z-10 w-full p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 text-white">
+                <div className="space-y-2 max-w-2xl">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-lg bg-emerald-700/80 border border-emerald-400/30 text-[11px] font-extrabold tracking-wide">
+                    <ShieldCheck className="w-3.5 h-3.5 text-yellow-300" />
+                    <span>{teacherRoleTitle}</span>
+                  </div>
+                  <h1 className="text-2xl sm:text-3xl font-black tracking-tight">{t(settings.name)}</h1>
                 </div>
-                <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-                  {t(settings.name)}
-                </h1>
-                <p className="text-xs sm:text-sm text-emerald-100/90 font-semibold">
-                  {lang === 'bn'
-                    ? `স্বাগতম, ${t(resolvedTeacherCardProfile.name)}! আপনার পাঠদানকৃত শ্রেণীসমূহের হাজিরা, নম্বর এন্ট্রি, হোমওয়ার্ক ও রুটিন পরিচালনা করুন।`
-                    : `Welcome, ${t(resolvedTeacherCardProfile.name)}! Manage class attendance, marks entry, assignments, and schedules in one place.`}
-                </p>
-                <div className="pt-1 flex flex-wrap gap-2 text-[11px] font-bold">
-                  <span className="px-3 py-1 rounded-full bg-emerald-600/90 text-white">
-                    Smart • Secure • Automated
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-white/15 text-emerald-50 tabular-nums">
-                    {lang === 'bn'
-                      ? `পাঠদান: ${hasAllClasses ? 'সব শ্রেণী (৬ষ্ঠ–১০ম)' : `শ্রেণী ${availableClassIds.join(', ')}`}`
-                      : `Classes: ${hasAllClasses ? 'All (6–10)' : availableClassIds.join(', ')}`}
-                    {allowedSubjects.length > 0 ? ` · ${allowedSubjects.join(', ')}` : ''}
-                  </span>
-                </div>
-              </div>
-              <div className="hidden md:block text-right shrink-0 space-y-2">
-                <p className="text-base font-black text-yellow-300 italic leading-snug">
-                  Together Towards a
-                  <br />
-                  Better Tomorrow
-                </p>
-                <div className="h-0.5 w-28 bg-yellow-400/80 ml-auto rounded-full" />
-                <button
-                  type="button"
-                  onClick={() => setTeacherIdCardOpen(true)}
-                  className="mt-2 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-extrabold inline-flex items-center gap-1.5 backdrop-blur-sm transition-colors"
-                >
-                  <IdCard className="w-4 h-4 text-yellow-300" />
-                  <span>{lang === 'bn' ? 'শিক্ষক আইডি কার্ড' : 'Teacher ID Card'}</span>
-                </button>
               </div>
             </div>
-          </div>
+          )}
 
           {/* 4 Live-Data KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1484,6 +1529,42 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
               })}
             </div>
           </div>
+
+          <AcademicOverviewChart
+            title={lang === 'bn' ? 'শ্রেণীভিত্তিক শিক্ষার্থী ও গড় ফলাফল (%)' : 'Assigned Classes — Students vs Avg Marks %'}
+            seriesLabels={{
+              a: lang === 'bn' ? 'শিক্ষার্থী সংখ্যা' : 'Students',
+              b: lang === 'bn' ? 'গড় নম্বর (%)' : 'Avg Marks %',
+            }}
+            dataByPeriod={{
+              year: availableClassIds.map((cid) => {
+                const cMarks = visibleExamMarks.filter((m) => m.classId === cid);
+                const avgPct =
+                  cMarks.length > 0
+                    ? Math.round(
+                        cMarks.reduce((acc, m) => acc + (m.totalMarks > 0 ? (m.obtainedMarks / m.totalMarks) * 100 : 0), 0) /
+                          cMarks.length
+                      )
+                    : 0;
+                return {
+                  label: `Class ${cid}`,
+                  a: visibleStudents.filter((s) => s.classId === cid).length,
+                  b: avgPct,
+                };
+              }),
+              month: availableClassIds.map((cid) => ({
+                label: `Class ${cid}`,
+                a: visibleStudents.filter((s) => s.classId === cid).length,
+                b: 80,
+              })),
+              lastYear: availableClassIds.map((cid) => ({
+                label: `Class ${cid}`,
+                a: Math.max(0, visibleStudents.filter((s) => s.classId === cid).length - 2),
+                b: 76,
+              })),
+            }}
+            lang={lang}
+          />
         </div>
       )}
 
@@ -3207,6 +3288,237 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
       {activeTab === 'class-teachers' && isHeadTeacher && (
         <ClassTeacherAssignmentPanel allowAddNew={false} onNotify={notify} />
       )}
+
+      {/* 13. My Attendance Log */}
+      {activeTab === 'my-attendance' && (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            {(['present', 'late', 'leave', 'absent'] as const).map((statusKey) => (
+              <div key={statusKey} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+                <p className="text-[11px] font-bold uppercase text-slate-400">{statusKey}</p>
+                <p className="text-2xl font-black text-slate-900 dark:text-white mt-1 tabular-nums">
+                  {myTeacherAttendanceLogs.filter((l) => l.status === statusKey).length}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+            {myTeacherAttendanceLogs.length === 0 ? (
+              <EmptyState
+                title={lang === 'bn' ? 'আপনার ব্যক্তিগত উপস্থিতির রেকর্ড এখনো পাওয়া যায়নি' : 'No personal attendance logs recorded yet'}
+                subtitle={lang === 'bn' ? 'প্রধান শিক্ষক বা সুপার অ্যাডমিন দৈনিক উপস্থিতি সেভ করলে এখানে দেখা যাবে।' : 'Daily faculty check-ins recorded by Headmaster/Admin will appear here.'}
+                icon={<Clock className="w-6 h-6" />}
+              />
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-800 text-[11px] font-bold uppercase text-slate-500">
+                    <tr>
+                      <th className="px-5 py-3">{lang === 'bn' ? 'তারিখ' : 'Date'}</th>
+                      <th className="px-5 py-3">{lang === 'bn' ? 'অবস্থা' : 'Status'}</th>
+                      <th className="px-5 py-3">{lang === 'bn' ? 'প্রবেশের সময়' : 'Check-In'}</th>
+                      <th className="px-5 py-3">{lang === 'bn' ? 'মন্তব্য' : 'Remarks'}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {myTeacherAttendanceLogs.map((log) => (
+                      <tr key={log.id}>
+                        <td className="px-5 py-3 font-bold tabular-nums">{log.date}</td>
+                        <td className="px-5 py-3">
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${
+                              log.status === 'present'
+                                ? 'bg-emerald-100 text-emerald-700'
+                                : log.status === 'late'
+                                ? 'bg-amber-100 text-amber-800'
+                                : log.status === 'leave'
+                                ? 'bg-blue-100 text-blue-700'
+                                : 'bg-rose-100 text-rose-700'
+                            }`}
+                          >
+                            {log.status}
+                          </span>
+                        </td>
+                        <td className="px-5 py-3 tabular-nums text-slate-500">{log.checkInTime || '-'}</td>
+                        <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{log.remarks || '-'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 14. Student Discipline & Guardian Meeting Requests */}
+      {activeTab === 'discipline-meetings' && (
+        <div className="grid lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-6 space-y-5">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const st = visibleStudents.find((s) => s.id === disciplineForm.studentId) || visibleStudents[0];
+                if (!st || !disciplineForm.description.trim()) return;
+                await addDisciplinaryRecord({
+                  id: `disc-${Date.now()}`,
+                  studentId: st.id,
+                  studentName: st.name,
+                  classId: st.classId,
+                  roll: st.roll,
+                  incidentDate: todayStr,
+                  category: disciplineForm.category,
+                  severity: disciplineForm.severity,
+                  description: disciplineForm.description.trim(),
+                  actionTaken: disciplineForm.actionTaken.trim() || undefined,
+                  status: 'open',
+                  reportedBy: user?.name || 'Teacher',
+                });
+                setDisciplineForm((p) => ({ ...p, description: '', actionTaken: '' }));
+                notify(lang === 'bn' ? 'শৃঙ্খলা প্রতিবেদন জমা হয়েছে!' : 'Disciplinary note recorded!');
+              }}
+              className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                  {lang === 'bn' ? 'শিক্ষার্থীর আচরণ ও শৃঙ্খলা রিপোর্ট' : 'Report Student Conduct / Discipline'}
+                </h4>
+                <button
+                  type="button"
+                  onClick={() =>
+                    exportCsv(
+                      `RBMB-Class-Marks-${markClassId}-${todayStr}`,
+                      ['Roll', 'Name', 'Subject', 'Term', 'Marks', 'Total', 'Grade'],
+                      visibleExamMarks
+                        .filter((m) => m.classId === markClassId)
+                        .map((m) => [m.roll, m.studentName || '', m.subject, m.examTerm, m.obtainedMarks, m.totalMarks, m.grade])
+                    )
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-bold inline-flex items-center gap-1"
+                >
+                  <Download className="w-3.5 h-3.5" /> {lang === 'bn' ? 'শ্রেণী রিপোর্ট CSV' : 'Class Report CSV'}
+                </button>
+              </div>
+              <select
+                value={disciplineForm.studentId || visibleStudents[0]?.id || ''}
+                onChange={(e) => setDisciplineForm((p) => ({ ...p, studentId: e.target.value }))}
+                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+              >
+                {visibleStudents.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name} (Class {st.classId} · Roll {st.roll})
+                  </option>
+                ))}
+              </select>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={disciplineForm.category}
+                  onChange={(e) => setDisciplineForm((p) => ({ ...p, category: e.target.value as 'Conduct' | 'Attendance' | 'Academic' | 'DressCode' | 'Other' }))}
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                >
+                  <option value="Conduct">Conduct</option>
+                  <option value="Attendance">Attendance</option>
+                  <option value="Academic">Academic</option>
+                  <option value="DressCode">Dress Code</option>
+                  <option value="Other">Other</option>
+                </select>
+                <select
+                  value={disciplineForm.severity}
+                  onChange={(e) => setDisciplineForm((p) => ({ ...p, severity: e.target.value as 'low' | 'medium' | 'high' }))}
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold"
+                >
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <textarea
+                required
+                rows={2}
+                value={disciplineForm.description}
+                onChange={(e) => setDisciplineForm((p) => ({ ...p, description: e.target.value }))}
+                placeholder={lang === 'bn' ? 'ঘটনার বিবরণ...' : 'Incident description...'}
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+              />
+              <input
+                value={disciplineForm.actionTaken}
+                onChange={(e) => setDisciplineForm((p) => ({ ...p, actionTaken: e.target.value }))}
+                placeholder={lang === 'bn' ? 'তাৎক্ষণিক পদক্ষেপ (ঐচ্ছিক)' : 'Initial action taken (optional)'}
+                className="w-full px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs"
+              />
+              <button type="submit" className="w-full py-2.5 rounded-xl bg-[#0066FF] text-white text-xs font-bold">
+                {lang === 'bn' ? 'রিপোর্ট সংরক্ষণ করুন' : 'Save Disciplinary Record'}
+              </button>
+            </form>
+
+            <div className="space-y-2.5">
+              {myClassDisciplinaryRecords.map((dr) => (
+                <div key={dr.id} className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-xs space-y-1">
+                  <div className="flex items-center justify-between font-bold">
+                    <span>{dr.studentName} (C{dr.classId} · #{dr.roll})</span>
+                    <span className="uppercase text-[10px] px-2 py-0.5 rounded-md bg-amber-100 text-amber-800">{dr.severity} · {dr.status}</span>
+                  </div>
+                  <p className="text-slate-600 dark:text-slate-300">{dr.description}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-6 space-y-3">
+            <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
+              <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                {lang === 'bn' ? 'অভিভাবক–শিক্ষক সাক্ষাতের অনুরোধসমূহ' : 'Guardian Meeting Requests'}
+              </h4>
+              {myMeetingRequests.length === 0 ? (
+                <EmptyState
+                  title={lang === 'bn' ? 'কোনো সাক্ষাতের অনুরোধ নেই' : 'No pending guardian meeting requests'}
+                  icon={<MessageSquare className="w-6 h-6" />}
+                />
+              ) : (
+                myMeetingRequests.map((mr) => (
+                  <div key={mr.id} className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        {mr.parentName} — {mr.studentName} (C{mr.classId} · #{mr.roll})
+                      </span>
+                      <span className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase ${mr.status === 'approved' ? 'bg-emerald-100 text-emerald-700' : mr.status === 'declined' ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
+                        {mr.status}
+                      </span>
+                    </div>
+                    <p className="font-semibold text-[#0066FF] tabular-nums">{mr.preferredDate} · {mr.preferredTime}</p>
+                    <p className="text-slate-600 dark:text-slate-300">{mr.topic}</p>
+                    {mr.status === 'pending' && (
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <input
+                          value={meetingReplyDrafts[mr.id] || ''}
+                          onChange={(e) => setMeetingReplyDrafts((p) => ({ ...p, [mr.id]: e.target.value }))}
+                          placeholder={lang === 'bn' ? 'সময় বা মন্তব্য লিখুন...' : 'Reply note / room...'}
+                          className="flex-1 min-w-[140px] px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => updateMeetingRequestStatus(mr.id, 'approved', meetingReplyDrafts[mr.id])}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold"
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateMeetingRequestStatus(mr.id, 'declined', meetingReplyDrafts[mr.id])}
+                          className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-bold"
+                        >
+                          Decline
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 
@@ -3341,274 +3653,81 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
   }
 
   return (
-    <div className="min-h-[calc(100vh-4rem)] bg-slate-100 dark:bg-slate-950 flex flex-col lg:flex-row">
-      {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[150] bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2 font-bold text-xs">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toast}</span>
-        </div>
-      )}
-
-      {/* Mobile Sidebar Drawer Overlay */}
-      {mobileNavOpen && (
-        <div className="fixed inset-0 z-[130] lg:hidden flex">
-          <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" onClick={() => setMobileNavOpen(false)} />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-emerald-950 text-white flex flex-col h-full shadow-2xl overflow-y-auto">
-            <div className="p-5 border-b border-emerald-900 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-emerald-700/80 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                  <GraduationCap className="w-5 h-5 text-yellow-300" />
-                </div>
-                <div className="min-w-0">
-                  <p className="font-black text-xs truncate">{t(settings.name)}</p>
-                  <p className="text-[10px] text-emerald-300 font-bold">
-                    EIIN {settings.eiin} · {lang === 'bn' ? 'শিক্ষক পোর্টাল' : 'Teacher'}
-                  </p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setMobileNavOpen(false)} className="p-1.5 rounded-lg hover:bg-emerald-900">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <nav className="p-3 space-y-1 flex-1">
-              {tabs.map((item) => {
-                const Icon = item.icon;
-                const active = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setMobileNavOpen(false);
-                    }}
-                    className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                      active
-                        ? 'bg-emerald-700 text-white shadow-md'
-                        : 'text-emerald-100/80 hover:bg-emerald-900/70 hover:text-white'
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 truncate">
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{item.label}</span>
-                    </span>
-                    {item.badge !== undefined && (
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
-                          item.badgeTone === 'amber' ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500/30 text-emerald-100'
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="p-4 m-3 rounded-2xl bg-emerald-900/60 border border-emerald-800/80 text-center space-y-1">
-              <GraduationCap className="w-6 h-6 text-yellow-300 mx-auto" />
-              <p className="text-xs font-black text-white">{t(settings.name)}</p>
-              <p className="text-[10px] text-emerald-200/80">Smart Education · Brighter Future</p>
-            </div>
-          </aside>
-        </div>
-      )}
-
-      {/* Desktop Left Forest-Green Sidebar */}
-      <aside className="hidden lg:flex lg:w-64 xl:w-68 shrink-0 bg-emerald-950 text-white flex-col justify-between border-r border-emerald-900">
-        <div>
-          <div className="p-5 border-b border-emerald-900/80 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-800 border border-emerald-600/40 flex items-center justify-center shrink-0 shadow-sm">
-              <GraduationCap className="w-5 h-5 text-yellow-300" />
-            </div>
-            <div className="min-w-0">
-              <p className="font-black text-xs leading-snug line-clamp-2 text-white">{t(settings.name)}</p>
-              <p className="text-[10px] font-bold text-emerald-300 mt-0.5">
-                {lang === 'bn' ? 'শিক্ষক পোর্টাল' : 'Teacher Portal'} · EIIN {settings.eiin}
-              </p>
-            </div>
+    <>
+      <ErpShell
+        roleLabel={teacherRoleTitle}
+        portalTitle={`${t(resolvedTeacherCardProfile.name)} · ${teacherDisplayCode}`}
+        navItems={erpNavItems}
+        activeTab={activeTab}
+        onSelectTab={(id) => setActiveTab(id as TeacherTab)}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        searchPlaceholder={lang === 'bn' ? 'শিক্ষার্থী, মেনু বা নোটিশ খুঁজুন...' : 'Search students, tabs, notices...'}
+        showHeroBanner={activeTab === 'overview'}
+        heroTitle={`${t(resolvedTeacherCardProfile.name)} — ${teacherRoleTitle}`}
+        heroSubtitle={
+          lang === 'bn'
+            ? `পাঠদান: ${hasAllClasses ? 'সব শ্রেণী (৬ষ্ঠ–১০ম)' : `শ্রেণী ${availableClassIds.join(', ')}`} · হাজিরা, নম্বর, হোমওয়ার্ক ও রুটিন`
+            : `Classes: ${hasAllClasses ? 'All (6–10)' : availableClassIds.join(', ')} · Attendance, marks, assignments & schedules`
+        }
+        headerActions={
+          <div className="hidden sm:flex items-center gap-1.5">
+            <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleTeacherAvatarUpload} className="hidden" />
+            <button
+              type="button"
+              onClick={() => avatarInputRef.current?.click()}
+              className="px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+            >
+              <Camera className="w-3.5 h-3.5 text-[#0066FF]" />
+              <span>{lang === 'bn' ? 'ছবি' : 'Photo'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setTeacherIdCardOpen(true)}
+              className="px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 text-xs font-bold text-[#0066FF] dark:text-blue-300 inline-flex items-center gap-1.5"
+            >
+              <IdCard className="w-3.5 h-3.5" />
+              <span>{lang === 'bn' ? 'আইডি কার্ড' : 'ID Card'}</span>
+            </button>
           </div>
+        }
+      >
+        {toast && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[150] bg-slate-900 text-white px-5 py-3 rounded-2xl shadow-2xl flex items-center gap-2 font-bold text-xs">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toast}</span>
+          </div>
+        )}
 
-          <nav className="p-3 space-y-1">
-            {tabs.map((item) => {
-              const Icon = item.icon;
-              const active = activeTab === item.id;
-              return (
+        {quickSearchMatches.length > 0 && (
+          <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
+            <p className="text-[11px] font-bold uppercase text-slate-400 px-2">
+              {lang === 'bn' ? 'সার্চ ফলাফল' : 'Quick Search Results'}
+            </p>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {quickSearchMatches.map((item, idx) => (
                 <button
-                  key={item.id}
+                  key={`${item.tab}-${idx}`}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
-                    active
-                      ? 'bg-emerald-700 text-white shadow-md'
-                      : 'text-emerald-100/80 hover:bg-emerald-900/70 hover:text-white'
-                  }`}
+                  onClick={() => {
+                    item.onSelect?.();
+                    setActiveTab(item.tab);
+                    setSearchQuery('');
+                  }}
+                  className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 hover:bg-blue-50 dark:hover:bg-slate-700 text-left flex items-center justify-between gap-2 text-xs"
                 >
-                  <span className="flex items-center gap-2.5 truncate">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && (
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums ${
-                        item.badgeTone === 'amber' ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500/30 text-emerald-100'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
+                  <span className="font-bold truncate">{item.label}</span>
+                  <span className="text-[10px] font-extrabold text-[#0066FF] shrink-0">{item.category}</span>
                 </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="p-4 m-3 rounded-2xl bg-emerald-900/60 border border-emerald-800/70 text-center space-y-1.5">
-          <GraduationCap className="w-7 h-7 text-yellow-300 mx-auto" />
-          <p className="text-xs font-black text-white">{t(settings.name)}</p>
-          <p className="text-[10px] text-emerald-200/80">
-            {lang === 'bn' ? 'স্মার্ট শিক্ষা, উজ্জ্বল ভবিষ্যৎ' : 'Smart Education · Brighter Future'}
-          </p>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Sticky Top Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 py-3">
-          <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 flex-1 min-w-[200px] max-w-md relative">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                className="lg:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                aria-label="Open menu"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder={lang === 'bn' ? 'শিক্ষার্থী, মেনু বা নোটিশ খুঁজুন...' : 'Search students, tabs, notices...'}
-                  className="w-full pl-9 pr-8 py-2 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold outline-none focus:ring-2 focus:ring-emerald-600"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
-
-                {quickSearchMatches.length > 0 && (
-                  <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-slate-900 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 py-1.5 z-50">
-                    {quickSearchMatches.map((item, idx) => (
-                      <button
-                        key={`${item.tab}-${idx}`}
-                        type="button"
-                        onClick={() => {
-                          item.onSelect?.();
-                          setActiveTab(item.tab);
-                          setSearchQuery('');
-                        }}
-                        className="w-full px-3.5 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <span className="font-bold text-slate-800 dark:text-slate-100 truncate">{item.label}</span>
-                        <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 shrink-0">
-                          {item.category}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 sm:gap-3">
-              {/* Live GMT+6 Dhaka Clock */}
-              <div className="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold tabular-nums">
-                <Clock className="w-3.5 h-3.5" />
-                <span>{dhakaClockText}</span>
-              </div>
-
-              {/* Teacher ID Card Shortcut */}
-              <button
-                type="button"
-                onClick={() => setTeacherIdCardOpen(true)}
-                className="hidden sm:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold hover:bg-emerald-100 transition-colors"
-              >
-                <IdCard className="w-4 h-4" />
-                <span>{lang === 'bn' ? 'আইডি কার্ড' : 'ID Card'}</span>
-              </button>
-
-              {/* Parent Messages / Alerts Bell */}
-              <button
-                type="button"
-                onClick={() => setActiveTab(pendingRepliesCount > 0 ? 'parent-messages' : 'notices')}
-                className="relative p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 text-slate-700 dark:text-slate-200 transition-colors"
-                title={lang === 'bn' ? 'বার্তা ও বিজ্ঞপ্তি' : 'Messages & Alerts'}
-              >
-                <Bell className="w-4 h-4" />
-                {(pendingRepliesCount + pendingStudentLeaveCount) > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-black flex items-center justify-center tabular-nums">
-                    {pendingRepliesCount + pendingStudentLeaveCount}
-                  </span>
-                )}
-              </button>
-
-              {/* Profile & Avatar Upload */}
-              <div className="flex items-center gap-2.5 pl-1">
-                <div className="relative">
-                  <div className="w-9 h-9 rounded-full overflow-hidden bg-emerald-100 dark:bg-emerald-950 border border-emerald-300 dark:border-emerald-700 flex items-center justify-center">
-                    {teacherPhoto ? (
-                      <img src={teacherPhoto} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <UserIcon className="w-4 h-4 text-emerald-700 dark:text-emerald-300" />
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => avatarInputRef.current?.click()}
-                    title={lang === 'bn' ? 'ছবি পরিবর্তন করুন' : 'Upload Photo'}
-                    className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow flex items-center justify-center text-emerald-700 dark:text-emerald-400"
-                  >
-                    <Camera className="w-3 h-3" />
-                  </button>
-                  <input ref={avatarInputRef} type="file" accept="image/*" onChange={handleTeacherAvatarUpload} className="hidden" />
-                </div>
-                <div className="hidden sm:block text-left leading-tight">
-                  <p className="text-xs font-extrabold text-slate-900 dark:text-white max-w-[140px] truncate">
-                    {t(resolvedTeacherCardProfile.name)}
-                  </p>
-                  <p className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                    {teacherDisplayCode}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={logout}
-                className="px-3 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{lang === 'bn' ? 'লগআউট' : 'Logout'}</span>
-              </button>
+              ))}
             </div>
           </div>
-        </header>
+        )}
 
-        {/* Main Scrollable Canvas */}
-        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-6">
-          {!isHeadTeacher && !hasAnyAssignedClass ? unassignedNoticeContent : teacherBodyContent}
-        </main>
-      </div>
+        {!isHeadTeacher && !hasAnyAssignedClass ? unassignedNoticeContent : teacherBodyContent}
+      </ErpShell>
 
       {renderModals()}
-    </div>
+    </>
   );
 };
