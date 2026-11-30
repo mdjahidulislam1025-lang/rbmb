@@ -127,6 +127,7 @@ import {
   MeetingRequest,
 } from './types';
 import { sanitizeAdmissionScheduleConfig } from './utils/admissionSchedule';
+import { dedupeStudentFees, getFeeDedupeKey } from './utils/feeDedupe';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   auth,
@@ -585,7 +586,7 @@ interface AppContextType {
   updateStudentLeaveStatus: (id: string, status: 'pending' | 'approved' | 'rejected', reviewedBy: string, teacherRemark?: string) => void;
   deleteStudentLeave: (id: string) => void;
   feeRecords: FeeRecord[];
-  addFeeRecord: (fee: FeeRecord) => void;
+  addFeeRecord: (fee: FeeRecord) => boolean;
   addBulkClassFees: (payload: {
     classId: string;
     title: string;
@@ -1203,7 +1204,9 @@ const App: React.FC = () => {
   const [alumni, setAlumni] = useState<AlumniProfile[]>(() => safeLocalGet('db_alumni', INITIAL_ALUMNI));
   const [teacherLeaves, setTeacherLeaves] = useState<TeacherLeave[]>(() => safeLocalGet('db_teacher_leaves', []));
   const [studentLeaves, setStudentLeaves] = useState<StudentLeave[]>(() => safeLocalGet('db_student_leaves', INITIAL_STUDENT_LEAVES));
-  const [feeRecords, setFeeRecords] = useState<FeeRecord[]>(() => safeLocalGet('db_fee_records', INITIAL_FEE_RECORDS));
+  const [feeRecords, setFeeRecords] = useState<FeeRecord[]>(() =>
+    dedupeStudentFees(safeLocalGet('db_fee_records', INITIAL_FEE_RECORDS))
+  );
   const [portalNotifications, setPortalNotifications] = useState<PortalNotification[]>(() => safeLocalGet('db_portal_notifications', INITIAL_PORTAL_NOTIFICATIONS));
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>(() => safeLocalGet('db_audit_logs', []));
   const [academicSessions, setAcademicSessions] = useState<AcademicSession[]>(() =>
@@ -1546,7 +1549,7 @@ const App: React.FC = () => {
       if (Array.isArray(idbData.db_alumni)) setAlumni(idbData.db_alumni as AlumniProfile[]);
       if (Array.isArray(idbData.db_teacher_leaves)) setTeacherLeaves(idbData.db_teacher_leaves as TeacherLeave[]);
       if (Array.isArray(idbData.db_student_leaves)) setStudentLeaves(idbData.db_student_leaves as StudentLeave[]);
-      if (Array.isArray(idbData.db_fee_records)) setFeeRecords(idbData.db_fee_records as FeeRecord[]);
+      if (Array.isArray(idbData.db_fee_records)) setFeeRecords(dedupeStudentFees(idbData.db_fee_records as FeeRecord[]));
       if (Array.isArray(idbData.db_portal_notifications)) setPortalNotifications(idbData.db_portal_notifications as PortalNotification[]);
       if (Array.isArray(idbData.db_audit_logs)) setAuditLogs(idbData.db_audit_logs as AuditLog[]);
       if (Array.isArray(idbData.db_academic_sessions) && idbData.db_academic_sessions.length > 0) {
@@ -2628,7 +2631,7 @@ const App: React.FC = () => {
       unsubFeesAcct = onSnapshot(
         collection(db, 'fee_records'),
         (snap) => {
-          const items = snap.docs.map((d) => d.data() as FeeRecord);
+          const items = dedupeStudentFees(snap.docs.map((d) => d.data() as FeeRecord));
           items.sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || ''));
           setFeeRecords(items);
           safeLocalSet('db_fee_records', items);
@@ -2790,7 +2793,7 @@ const App: React.FC = () => {
       const unsubFeeRecords = onSnapshot(
         collection(db, 'fee_records'),
         (snap) => {
-          const items = snap.docs.map((d) => d.data() as FeeRecord);
+          const items = dedupeStudentFees(snap.docs.map((d) => d.data() as FeeRecord));
           items.sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || ''));
           setFeeRecords(items);
           safeLocalSet('db_fee_records', items);
@@ -3010,7 +3013,7 @@ const App: React.FC = () => {
     const unsubOwnFeeRecords = onSnapshot(
       query(collection(db, 'fee_records'), where('allowedUids', 'array-contains', firebaseUser.uid)),
       (snap) => {
-        const items = snap.docs.map((d) => d.data() as FeeRecord);
+        const items = dedupeStudentFees(snap.docs.map((d) => d.data() as FeeRecord));
         items.sort((a, b) => (b.dueDate || '').localeCompare(a.dueDate || ''));
         setFeeRecords(items);
         safeLocalSet('db_fee_records', items);
@@ -7008,7 +7011,7 @@ const App: React.FC = () => {
   };
 
   // Phase 3: Fee & Payment Ledger (Accountant, Staff & Isolated per-student access)
-  const addFeeRecord = (fee: FeeRecord) => {
+  const addFeeRecord = (fee: FeeRecord): boolean => {
     const id = sanitizeFirestoreId(fee.id);
     const allowedUids = resolveAllowedUids(fee.classId, fee.roll);
     const safeAmount = Math.max(0, Math.min(500000, Number(fee.amount) || 0));
@@ -7040,6 +7043,11 @@ const App: React.FC = () => {
         : {}),
       ...(allowedUids.length > 0 ? { allowedUids } : {}),
     };
+
+    const incomingKey = getFeeDedupeKey(clean);
+    if (feeRecords.some((existing) => getFeeDedupeKey(existing) === incomingKey)) {
+      return false;
+    }
 
     const updated = [clean, ...feeRecords];
     setFeeRecords(updated);
@@ -7082,6 +7090,7 @@ const App: React.FC = () => {
       id,
       `Created fee "${clean.title}" (BDT ${clean.amount}) for Class ${clean.classId} Roll ${clean.roll}`
     );
+    return true;
   };
 
   const addBulkClassFees = (payload: {
@@ -7095,13 +7104,15 @@ const App: React.FC = () => {
     const classStudents = students.filter((s) => s.classId === payload.classId);
     if (classStudents.length === 0) return 0;
 
+    const existingKeys = new Set(feeRecords.map((f) => getFeeDedupeKey(f)));
     const recorder = (user?.name || firebaseUser?.displayName || 'Accounts Office').slice(0, 150);
     const safeAmount = Math.max(0, Math.min(500000, Number(payload.amount) || 0));
     const batchTs = Date.now();
-    const created: FeeRecord[] = classStudents.map((st, idx) => {
+    const created: FeeRecord[] = [];
+    classStudents.forEach((st, idx) => {
       const id = sanitizeFirestoreId(`fee_${payload.classId}_${st.roll}_${batchTs}_${idx}`);
       const allowedUids = resolveAllowedUids(st.classId, st.roll, st);
-      return {
+      const item: FeeRecord = {
         id,
         studentId: sanitizeFirestoreId(st.id),
         studentName: st.name.slice(0, 150),
@@ -7117,7 +7128,13 @@ const App: React.FC = () => {
         recordedBy: recorder,
         ...(allowedUids.length > 0 ? { allowedUids } : {}),
       };
+      const key = getFeeDedupeKey(item);
+      if (existingKeys.has(key)) return;
+      existingKeys.add(key);
+      created.push(item);
     });
+
+    if (created.length === 0) return 0;
 
     const updated = [...created, ...feeRecords];
     setFeeRecords(updated);
@@ -8105,19 +8122,87 @@ const App: React.FC = () => {
   ): Promise<number> => {
     const st = feeStructures.find((f) => f.id === structureId);
     if (!st) return 0;
-    const classes = st.classId === 'all' ? ['6', '7', '8', '9', '10'] : [st.classId];
-    let totalGenerated = 0;
-    classes.forEach((cls) => {
-      totalGenerated += addBulkClassFees({
-        classId: cls,
-        title: `${st.title} (${billingMonth})`,
+    const targetClasses = st.classId === 'all' ? ['6', '7', '8', '9', '10'] : [st.classId];
+    const targetStudents = students.filter((s) => targetClasses.includes(s.classId));
+    if (targetStudents.length === 0) return 0;
+
+    const existingKeys = new Set(feeRecords.map((f) => getFeeDedupeKey(f)));
+    const recorder = (user?.name || firebaseUser?.displayName || 'Accounts Office').slice(0, 150);
+    const safeAmount = Math.max(0, Math.min(500000, Number(st.amount) || 0));
+    const cleanMonth = billingMonth.trim().slice(0, 64);
+    const cleanTitle = `${st.title} (${cleanMonth})`.slice(0, 200);
+    const batchTs = Date.now();
+    const created: FeeRecord[] = [];
+
+    targetStudents.forEach((student, idx) => {
+      const id = sanitizeFirestoreId(`fee_${student.classId}_${student.roll}_${batchTs}_${idx}`);
+      const allowedUids = resolveAllowedUids(student.classId, student.roll, student);
+      const item: FeeRecord = {
+        id,
+        studentId: sanitizeFirestoreId(student.id),
+        studentName: student.name.slice(0, 150),
+        classId: student.classId,
+        roll: student.roll.slice(0, 20),
+        title: cleanTitle,
         category: st.category,
-        billingMonth,
-        amount: st.amount,
-        dueDate,
-      });
+        ...(cleanMonth ? { billingMonth: cleanMonth } : {}),
+        amount: safeAmount,
+        paidAmount: 0,
+        dueDate: dueDate.slice(0, 32),
+        status: 'pending',
+        recordedBy: recorder,
+        ...(allowedUids.length > 0 ? { allowedUids } : {}),
+      };
+      const key = getFeeDedupeKey(item);
+      if (existingKeys.has(key)) return;
+      existingKeys.add(key);
+      created.push(item);
     });
-    return totalGenerated;
+
+    if (created.length === 0) return 0;
+
+    const updated = [...created, ...feeRecords];
+    setFeeRecords(updated);
+    persistLocal('db_fee_records', updated);
+
+    if (isCloudAccountant || isCloudTeacher) {
+      try {
+        setDbStatus('syncing');
+        const batch = writeBatch(db);
+        created.forEach((clean) => {
+          batch.set(doc(db, 'fee_records', clean.id), {
+            id: clean.id,
+            studentId: clean.studentId,
+            studentName: clean.studentName,
+            classId: clean.classId,
+            roll: clean.roll,
+            title: clean.title,
+            category: clean.category,
+            ...(clean.billingMonth ? { billingMonth: clean.billingMonth } : {}),
+            amount: clean.amount,
+            paidAmount: clean.paidAmount,
+            dueDate: clean.dueDate,
+            status: clean.status,
+            recordedBy: clean.recordedBy,
+            ...(clean.allowedUids ? { allowedUids: clean.allowedUids } : {}),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+        setDbStatus('synced');
+      } catch (err) {
+        safeListenerError(err, OperationType.WRITE, 'fee_records');
+      }
+    }
+
+    logAuditEvent(
+      'FEE_CREATED',
+      'fee_records',
+      `structure_${st.id}`,
+      `Generated "${cleanTitle}" (BDT ${safeAmount}) for ${created.length} students`
+    );
+    return created.length;
   };
 
   const issueCertificate = async (payload: {

@@ -54,6 +54,7 @@ import { FeeRecord, ExamQuestion, Holiday, StudyGroup } from '../types';
 import { calculateOverallGpa, isSafeHttpUrl, buildStudentRegistrationNo, normalizeStudentRegistrationNo } from '../utils/security';
 import { exportCsv } from '../utils/exportUtils';
 import { compressImageFile } from '../utils/imageUtils';
+import { dedupeStudentFees, normalizeRollKey } from '../utils/feeDedupe';
 import {
   getDhakaTodayISO,
   getDhakaYear,
@@ -351,18 +352,24 @@ export const StudentPortal: React.FC = () => {
     [studentLeaves, selectedClassId, selectedRoll, user]
   );
 
-  const myFees = useMemo(
-    () =>
-      feeRecords
-        .filter((f) => f.classId === selectedClassId && f.roll.trim() === selectedRoll.trim())
-        .sort((a, b) => b.dueDate.localeCompare(a.dueDate)),
-    [feeRecords, selectedClassId, selectedRoll]
-  );
+  const myFees = useMemo(() => {
+    const targetRoll = normalizeRollKey(selectedRoll);
+    const matched = feeRecords.filter(
+      (f) => f.classId === selectedClassId && normalizeRollKey(f.roll) === targetRoll
+    );
+    return dedupeStudentFees(matched).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  }, [feeRecords, selectedClassId, selectedRoll]);
 
   const feeSummary = useMemo(() => {
     const totalBilled = myFees.reduce((sum, f) => sum + f.amount, 0);
     const totalPaid = myFees.reduce((sum, f) => sum + f.paidAmount, 0);
-    const totalDue = myFees.reduce((sum, f) => (f.status === 'waived' ? sum : sum + Math.max(0, f.amount - f.paidAmount)), 0);
+    const totalDue = myFees.reduce(
+      (sum, f) =>
+        f.status === 'waived'
+          ? sum
+          : sum + Math.max(0, f.amount - (f.discountAmount || 0) - f.paidAmount),
+      0
+    );
     const clearedCount = myFees.filter((f) => f.status === 'paid' || f.status === 'waived').length;
     return { totalBilled, totalPaid, totalDue, clearedCount };
   }, [myFees]);
@@ -1568,6 +1575,28 @@ export const StudentPortal: React.FC = () => {
               </div>
 
               <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+                {myFees.length > 0 && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                    <div>
+                      <p className="text-sm font-black text-slate-900 dark:text-white">
+                        {lang === 'bn' ? 'সকল খাতের ফি ও রশিদ' : 'Itemized Fee Ledger'}
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        {lang === 'bn'
+                          ? 'যেকোনো রশিদে ক্লিক করলে প্রতিটি খাতের টাকা ও সর্বমোট হিসাব দেখা যাবে'
+                          : 'Click any receipt to view all fee items and grand total breakdown'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveReceipt(myFees[0])}
+                      className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <Receipt className="w-3.5 h-3.5" />
+                      {lang === 'bn' ? 'সর্বমোট রশিদ দেখুন' : 'Full Fee Receipt'}
+                    </button>
+                  </div>
+                )}
                 {myFees.length === 0 ? (
                   <div className="p-10 text-center text-slate-400 font-bold text-sm">
                     {lang === 'bn' ? 'কোনো বেতন বা ফি রেকর্ড পাওয়া যায়নি।' : 'No fee invoices recorded for this student yet.'}

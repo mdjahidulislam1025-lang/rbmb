@@ -486,32 +486,6 @@ const Navbar: React.FC = () => {
                           <div className="text-[10px] font-normal text-slate-400">Attendance, Marks & Leave</div>
                         </div>
                       </Link>
-                      <Link
-                        to="/login/headmaster"
-                        onClick={() => setIsLoginOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-emerald-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
-                      >
-                        <span className="p-1.5 rounded-lg bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
-                          <GraduationCap className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <div>{lang === 'bn' ? 'প্রধান শিক্ষক পোর্টাল' : 'Headmaster Portal'}</div>
-                          <div className="text-[10px] font-normal text-slate-400">Approvals, Academics & Discipline</div>
-                        </div>
-                      </Link>
-                      <Link
-                        to="/login/accountant"
-                        onClick={() => setIsLoginOpen(false)}
-                        className="flex items-center gap-3 px-3 py-2 rounded-xl hover:bg-orange-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-200"
-                      >
-                        <span className="p-1.5 rounded-lg bg-orange-100 dark:bg-orange-950 text-orange-600 dark:text-orange-300">
-                          <ClipboardCheck className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <div>{lang === 'bn' ? 'হিসাবরক্ষক পোর্টাল' : 'Accountant Portal'}</div>
-                          <div className="text-[10px] font-normal text-slate-400">Fees, Payroll & Expenses</div>
-                        </div>
-                      </Link>
                     </div>
                   )}
                 </div>
@@ -652,7 +626,7 @@ const Navbar: React.FC = () => {
                   </button>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-3 gap-2">
                   <Link
                     to="/login/student"
                     onClick={() => setIsOpen(false)}
@@ -673,20 +647,6 @@ const Navbar: React.FC = () => {
                     className="text-center py-2.5 rounded-lg text-xs font-bold bg-purple-700 text-white"
                   >
                     {t(TRANSLATIONS.nav.teacherLogin)}
-                  </Link>
-                  <Link
-                    to="/login/headmaster"
-                    onClick={() => setIsOpen(false)}
-                    className="text-center py-2.5 rounded-lg text-xs font-bold bg-emerald-700 text-white"
-                  >
-                    {lang === 'bn' ? 'প্রধান শিক্ষক' : 'Headmaster'}
-                  </Link>
-                  <Link
-                    to="/login/accountant"
-                    onClick={() => setIsOpen(false)}
-                    className="text-center py-2.5 rounded-lg text-xs font-bold bg-slate-800 text-white col-span-2 sm:col-span-1"
-                  >
-                    {lang === 'bn' ? 'হিসাবরক্ষক' : 'Accountant'}
                   </Link>
                 </div>
               )}

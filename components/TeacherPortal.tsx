@@ -2271,7 +2271,15 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
                       amount: Math.max(0, Number(bulkFeeForm.amount) || 0),
                       dueDate: bulkFeeForm.dueDate,
                     });
-                    notify(lang === 'bn' ? `${count} জন শিক্ষার্থীর জন্য ফি যুক্ত হয়েছে!` : `Generated fee invoices for ${count} students!`);
+                    notify(
+                      count > 0
+                        ? lang === 'bn'
+                          ? `${count} জন শিক্ষার্থীর জন্য ফি যুক্ত হয়েছে!`
+                          : `Generated fee invoices for ${count} students!`
+                        : lang === 'bn'
+                        ? 'এই মাসের ফি ইতিমধ্যেই সকল শিক্ষার্থীর জন্য যুক্ত আছে!'
+                        : 'Fees for this month already exist for these students.'
+                    );
                   }}
                   className="space-y-3"
                 >
@@ -2299,7 +2307,7 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
                     e.preventDefault();
                     const st = visibleStudents.find((s) => s.id === singleFeeForm.studentId) || visibleStudents[0];
                     if (!st) return;
-                    addFeeRecord({
+                    const added = addFeeRecord({
                       id: `fee-${Date.now()}`,
                       studentId: st.id,
                       studentName: st.name,
@@ -2314,7 +2322,15 @@ export const TeacherPortal: React.FC<TeacherPortalProps> = ({ embedded = false }
                       status: 'pending',
                       recordedBy: user?.name || 'Teacher',
                     });
-                    notify(lang === 'bn' ? 'শিক্ষার্থীর ফি যুক্ত হয়েছে!' : 'Fee invoice created!');
+                    notify(
+                      added
+                        ? lang === 'bn'
+                          ? 'শিক্ষার্থীর ফি যুক্ত হয়েছে!'
+                          : 'Fee invoice created!'
+                        : lang === 'bn'
+                        ? 'এই শিক্ষার্থীর এই মাসের ফি ইতিমধ্যেই যুক্ত আছে!'
+                        : 'Fee for this student & month already exists.'
+                    );
                   }}
                   className="space-y-3"
                 >

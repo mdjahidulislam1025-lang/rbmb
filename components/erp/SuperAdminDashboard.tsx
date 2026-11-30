@@ -1831,7 +1831,12 @@ export const SuperAdminDashboard: React.FC = () => {
                       type="button"
                       onClick={async () => {
                         const cnt = await applyFeeStructureToClass(fs.id, applyBillingMonth, applyDueDate);
-                        notify(true, `Generated ${cnt} student invoices`);
+                        notify(
+                          true,
+                          cnt > 0
+                            ? `Generated ${cnt} student invoices`
+                            : 'All students already have an invoice for this month'
+                        );
                       }}
                       className="text-emerald-600 font-bold hover:underline"
                     >

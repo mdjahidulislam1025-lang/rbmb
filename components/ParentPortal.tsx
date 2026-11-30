@@ -29,6 +29,7 @@ import { FeeRecord, SchoolStudent } from '../types';
 import { calculateOverallGpa, phonesMatch, buildStudentRegistrationNo, normalizeStudentRegistrationNo } from '../utils/security';
 import { getDhakaTodayISO, getDhakaYear } from '../utils/dhakaTime';
 import { exportCsv } from '../utils/exportUtils';
+import { dedupeStudentFees, normalizeRollKey } from '../utils/feeDedupe';
 import { AcademicReportCard } from './AcademicReportCard';
 import { FeeReceiptModal } from './FeeReceiptModal';
 import { StudentIdAdmitCard } from './StudentIdAdmitCard';
@@ -335,20 +336,25 @@ export const ParentPortal: React.FC = () => {
     [hasBoundStudent, meetingRequests, childClass, childRoll, user]
   );
 
-  const childFees = useMemo(
-    () =>
-      hasBoundStudent
-        ? feeRecords
-            .filter((f) => f.classId === childClass && f.roll.trim() === childRoll.trim())
-            .sort((a, b) => b.dueDate.localeCompare(a.dueDate))
-        : [],
-    [hasBoundStudent, feeRecords, childClass, childRoll]
-  );
+  const childFees = useMemo(() => {
+    if (!hasBoundStudent) return [];
+    const targetRoll = normalizeRollKey(childRoll);
+    const matched = feeRecords.filter(
+      (f) => f.classId === childClass && normalizeRollKey(f.roll) === targetRoll
+    );
+    return dedupeStudentFees(matched).sort((a, b) => b.dueDate.localeCompare(a.dueDate));
+  }, [hasBoundStudent, feeRecords, childClass, childRoll]);
 
   const childFeeSummary = useMemo(() => {
     const billed = childFees.reduce((s, f) => s + f.amount, 0);
     const paid = childFees.reduce((s, f) => s + f.paidAmount, 0);
-    const due = childFees.reduce((s, f) => (f.status === 'waived' ? s : s + Math.max(0, f.amount - f.paidAmount)), 0);
+    const due = childFees.reduce(
+      (s, f) =>
+        f.status === 'waived'
+          ? s
+          : s + Math.max(0, f.amount - (f.discountAmount || 0) - f.paidAmount),
+      0
+    );
     return { billed, paid, due };
   }, [childFees]);
 
@@ -971,6 +977,28 @@ export const ParentPortal: React.FC = () => {
             </div>
 
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              {childFees.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+                  <div>
+                    <p className="text-sm font-black text-slate-900 dark:text-white">
+                      {lang === 'bn' ? 'সকল খাতের ফি ও রশিদ' : 'Itemized Fee Ledger'}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      {lang === 'bn'
+                        ? 'যেকোনো রশিদে ক্লিক করলে প্রতিটি খাতের টাকা ও সর্বমোট হিসাব দেখা যাবে'
+                        : 'Click any receipt to view all fee items and grand total breakdown'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveReceipt(childFees[0])}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Receipt className="w-3.5 h-3.5" />
+                    {lang === 'bn' ? 'সর্বমোট রশিদ দেখুন' : 'Full Fee Receipt'}
+                  </button>
+                </div>
+              )}
               {childFees.length === 0 ? (
                 <EmptyState
                   title={lang === 'bn' ? 'কোনো ফি রেকর্ড এখনো পাওয়া যায়নি।' : 'No fee records found for this student.'}

@@ -16,11 +16,17 @@ import {
   SlidersHorizontal,
   Users,
   Save,
+  User,
+  Calendar,
+  QrCode,
+  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../App';
 import { EXAM_TERMS } from '../constants';
-import { ExamRoutineItem, SchoolSettings, SchoolStudent } from '../types';
+import { ExamRoutineItem, SchoolSettings, SchoolStudent, SchoolSubject } from '../types';
 import { compressImageFile } from '../utils/imageUtils';
+import { heroCampusImg } from '../src/assets/media';
+import { CANONICAL_SUBJECTS, getNctbSubjectsForClass } from '../utils/teacherRole';
 
 const { useState, useMemo, useEffect, useRef } = React;
 
@@ -181,7 +187,8 @@ const StudentPhotoFrame: React.FC<{
   photoUrl?: string;
   studentName: string;
   className?: string;
-}> = ({ photoUrl, studentName, className = 'w-28 sm:w-32 aspect-[3/4]' }) => {
+  borderClassName?: string;
+}> = ({ photoUrl, studentName, className = 'w-28 sm:w-32 aspect-[3/4]', borderClassName = 'border-2 border-emerald-800' }) => {
   const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
@@ -191,7 +198,7 @@ const StudentPhotoFrame: React.FC<{
   if (photoUrl && !imgError) {
     return (
       <div
-        className={`${className} rounded-lg overflow-hidden border-2 border-emerald-800 bg-sky-100 shrink-0 shadow-sm`}
+        className={`${className} rounded-xl overflow-hidden ${borderClassName} bg-sky-100 shrink-0 shadow-sm`}
       >
         <img
           src={photoUrl}
@@ -206,7 +213,7 @@ const StudentPhotoFrame: React.FC<{
 
   return (
     <div
-      className={`${className} rounded-lg overflow-hidden border-2 border-emerald-800 bg-gradient-to-b from-[#38bdf8] to-[#0284c7] shrink-0 shadow-sm flex flex-col items-center justify-end relative`}
+      className={`${className} rounded-xl overflow-hidden ${borderClassName} bg-gradient-to-b from-[#38bdf8] to-[#0284c7] shrink-0 shadow-sm flex flex-col items-center justify-end relative`}
     >
       <svg viewBox="0 0 120 155" className="w-full h-full" aria-label={studentName}>
         <defs>
@@ -235,17 +242,18 @@ const StudentPhotoFrame: React.FC<{
 
 const QrBadge: React.FC<{
   payload: string;
-  caption: string;
+  caption?: string;
   sizeClass?: string;
-}> = ({ payload, caption, sizeClass = 'w-20 h-20 sm:w-24 sm:h-24' }) => {
+  frameless?: boolean;
+}> = ({ payload, caption = '', sizeClass = 'w-20 h-20 sm:w-24 sm:h-24', frameless = false }) => {
   const [dataUrl, setDataUrl] = useState<string>('');
 
   useEffect(() => {
     let active = true;
     QRCode.toDataURL(payload, {
-      errorCorrectionLevel: 'M',
+      errorCorrectionLevel: payload.length > 600 ? 'L' : 'M',
       margin: 1,
-      width: 180,
+      width: 220,
       color: {
         dark: '#0f172a',
         light: '#ffffff',
@@ -264,11 +272,11 @@ const QrBadge: React.FC<{
 
   return (
     <div className="flex flex-col items-center justify-center shrink-0">
-      <div className="bg-white p-1.5 rounded-lg border border-slate-200 shadow-sm">
+      <div className={frameless ? 'bg-white' : 'bg-white p-1.5 rounded-lg border border-slate-200 shadow-sm'}>
         {dataUrl ? (
           <img
             src={dataUrl}
-            alt={caption}
+            alt={caption || 'Verification QR Code'}
             className={`${sizeClass} object-contain block`}
           />
         ) : (
@@ -279,9 +287,11 @@ const QrBadge: React.FC<{
           </div>
         )}
       </div>
-      <p className="text-[10px] sm:text-[11px] font-bold text-slate-800 mt-1.5 text-center leading-tight whitespace-nowrap">
-        {caption}
-      </p>
+      {caption && (
+        <p className="text-[10px] sm:text-[11px] font-bold text-slate-800 mt-1.5 text-center leading-tight whitespace-nowrap">
+          {caption}
+        </p>
+      )}
     </div>
   );
 };
@@ -300,8 +310,147 @@ function getSchoolHeaderInfo(settings: SchoolSettings, cardLang: 'en' | 'bn') {
 }
 
 /* ============================================================================
-   1. EXAMINATION ADMIT CARD
+   1. EXAMINATION ADMIT CARD (Navy & Gold RBMB Smart School Design)
    ============================================================================ */
+const AdmitCrestSvg: React.FC<{ className?: string }> = ({ className = 'w-16 h-16 sm:w-20 sm:h-20' }) => (
+  <svg viewBox="0 0 140 138" className={className} aria-hidden="true">
+    {/* Golden Laurel Wreath */}
+    <path
+      d="M35 100 C18 82, 18 48, 36 28 M105 100 C122 82, 122 48, 104 28"
+      fill="none"
+      stroke="#d99b1e"
+      strokeWidth="4.2"
+      strokeLinecap="round"
+    />
+    {[
+      [27, 84, -35],
+      [23, 68, -20],
+      [23, 52, -5],
+      [28, 37, 15],
+      [113, 84, 35],
+      [117, 68, 20],
+      [117, 52, 5],
+      [112, 37, -15],
+    ].map(([cx, cy, rot], idx) => (
+      <ellipse
+        key={idx}
+        cx={cx}
+        cy={cy}
+        rx="4.2"
+        ry="8.2"
+        transform={`rotate(${rot} ${cx} ${cy})`}
+        fill="#eab308"
+      />
+    ))}
+    {/* Top Golden Star */}
+    <polygon
+      points="70,8 73.5,17 83,17 75.5,22.5 78.2,31.5 70,26 61.8,31.5 64.5,22.5 57,17 66.5,17"
+      fill="#eab308"
+    />
+    {/* Navy Shield & Open Book */}
+    <path
+      d="M44 36 H96 V66 C96 82, 70 94, 70 94 C70 94, 44 82, 44 66 Z"
+      fill="#0b2553"
+    />
+    <path
+      d="M50 47 Q60 43 70 48 Q80 43 90 47 V74 Q80 69 70 74 Q60 69 50 74 Z"
+      fill="#ffffff"
+      stroke="#0b2553"
+      strokeWidth="1.5"
+    />
+    <line x1="70" y1="48" x2="70" y2="74" stroke="#0b2553" strokeWidth="1.8" />
+    <path
+      d="M54 53 Q61 50 67 53 M54 59 Q61 56 67 59 M54 65 Q61 62 67 65 M73 53 Q79 50 86 53 M73 59 Q79 56 86 59 M73 65 Q79 62 86 65"
+      fill="none"
+      stroke="#0b2553"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+    />
+    {/* Ribbon Banner */}
+    <polygon points="22,87 35,93 22,102 38,102 38,87" fill="#071a3d" />
+    <polygon points="118,87 105,93 118,102 102,102 102,87" fill="#071a3d" />
+    <path d="M31 85 H109 L105 104 H35 Z" fill="#0b2553" stroke="#ffffff" strokeWidth="1.2" />
+    <text x="70" y="99" textAnchor="middle" fill="#ffffff" fontSize="13" fontWeight="900" letterSpacing="1.2">
+      RBMB
+    </text>
+    <text x="70" y="122" textAnchor="middle" fill="#0b2553" fontSize="12" fontWeight="800" letterSpacing="0.8">
+      ESTD. 1958
+    </text>
+  </svg>
+);
+
+const AdmitSealStampSvg: React.FC<{ className?: string; locationShort?: string }> = ({
+  className = 'w-28 h-28 sm:w-32 sm:h-32',
+  locationShort = 'Cumilla, Bangladesh',
+}) => (
+  <svg viewBox="0 0 180 180" className={className} aria-hidden="true">
+    <defs>
+      <path id="admitSealTopArc" d="M 30,90 A 60,60 0 1,1 150,90" />
+      <path id="admitSealBottomArc" d="M 32,96 A 58,58 0 0,0 148,96" />
+    </defs>
+    <circle cx="90" cy="90" r="84" fill="#f8fbff" stroke="#1e40af" strokeWidth="4" />
+    <circle cx="90" cy="90" r="76" fill="none" stroke="#1e40af" strokeWidth="1.6" />
+    <circle cx="90" cy="90" r="48" fill="none" stroke="#1e40af" strokeWidth="2.2" />
+    <text fill="#1e40af" fontSize="13.5" fontWeight="800" letterSpacing="1.4">
+      <textPath href="#admitSealTopArc" startOffset="50%" textAnchor="middle">
+        RBMB Smart School
+      </textPath>
+    </text>
+    <text fill="#1e40af" fontSize="11.5" fontWeight="800" letterSpacing="0.8">
+      <textPath href="#admitSealBottomArc" startOffset="50%" textAnchor="middle">
+        {locationShort}
+      </textPath>
+    </text>
+    <text x="27" y="95" textAnchor="middle" fill="#1e40af" fontSize="12" fontWeight="900">
+      ★
+    </text>
+    <text x="153" y="95" textAnchor="middle" fill="#1e40af" fontSize="12" fontWeight="900">
+      ★
+    </text>
+    {/* Inner Crest */}
+    <polygon
+      points="90,52 92.4,58.5 99,58.5 93.8,62.5 95.6,69 90,65 84.4,69 86.2,62.5 81,58.5 87.6,58.5"
+      fill="#1e40af"
+    />
+    <path
+      d="M62 108 C52 94, 54 74, 66 64 M118 108 C128 94, 126 74, 114 64"
+      fill="none"
+      stroke="#1e40af"
+      strokeWidth="3"
+      strokeLinecap="round"
+    />
+    <path
+      d="M68 78 Q79 74 90 79 Q101 74 112 78 V100 Q101 95 90 100 Q79 95 68 100 Z"
+      fill="#ffffff"
+      stroke="#1e40af"
+      strokeWidth="2.4"
+    />
+    <line x1="90" y1="79" x2="90" y2="100" stroke="#1e40af" strokeWidth="2" />
+    <path d="M62 110 Q90 120 118 110" fill="none" stroke="#1e40af" strokeWidth="2.4" strokeLinecap="round" />
+  </svg>
+);
+
+function formatExamDateRangeDisplay(examRows: ExamRoutineItem[], cardLang: 'en' | 'bn'): string {
+  const dated = examRows
+    .map((r) => (r.date || '').trim())
+    .filter(Boolean)
+    .sort();
+  if (dated.length === 0) {
+    return cardLang === 'bn' ? 'পরীক্ষার রুটিন অনুযায়ী' : 'As per Published Routine';
+  }
+  const formatNice = (iso: string) => {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!match) return iso;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const mIdx = Math.max(0, Math.min(11, Number(match[2]) - 1));
+    return `${Number(match[3])} ${months[mIdx]} ${match[1]}`;
+  };
+  if (dated.length === 1 || dated[0] === dated[dated.length - 1]) {
+    return formatNice(dated[0]);
+  }
+  return `${formatNice(dated[0])} – ${formatNice(dated[dated.length - 1])}`;
+}
+
 const AdmitCardDocument: React.FC<{
   student: StudentCardData;
   termLabel: string;
@@ -309,114 +458,231 @@ const AdmitCardDocument: React.FC<{
   matchedExactTerm: boolean;
   cardLang: 'en' | 'bn';
   settings: SchoolSettings;
-}> = ({ student, termLabel, examRows, matchedExactTerm, cardLang, settings }) => {
+  subjects: SchoolSubject[];
+  studentGroup?: string;
+  registrationNoOverride?: string;
+}> = ({
+  student,
+  termLabel,
+  examRows,
+  matchedExactTerm,
+  cardLang,
+  settings,
+  subjects,
+  studentGroup,
+  registrationNoOverride,
+}) => {
   const codes = getStudentCardCodes(student.classId, student.roll, student.session);
-  const { schoolName, locationText, headTeacherTitle } = getSchoolHeaderInfo(settings, cardLang);
+  const { schoolName, locationText } = getSchoolHeaderInfo(settings, cardLang);
   const classLabel = CLASS_LABELS[student.classId]?.[cardLang] || `Class ${student.classId}`;
-
-  const qrPayload = [
-    'RBMB EXAMINATION ADMIT CARD',
-    `AdmitNo:${codes.admitCardNo}`,
-    `ID:${codes.studentId}`,
-    `Reg:${codes.registrationNo}`,
-    `Name:${student.studentName}`,
-    `Class:${student.classId}`,
-    `Sec:${student.section}`,
-    `Roll:${student.roll}`,
-    `Term:${termLabel}`,
-    `EIIN:${settings.eiin}`,
-  ].join('|');
+  const resolvedRegNo = registrationNoOverride || `REG-${codes.registrationNo}`;
 
   const uniqueRooms = Array.from(
-    new Set(examRows.map((r) => (r.room || 'RBMB Examination Centre').trim()).filter(Boolean))
+    new Set(examRows.map((r) => (r.room || '').trim()).filter(Boolean))
   );
-  const uniformVenue =
-    uniqueRooms.length <= 1
-      ? uniqueRooms[0] || (cardLang === 'bn' ? 'আরবিএমবি পরীক্ষা কেন্দ্র' : 'RBMB Examination Centre')
-      : null;
+  const resolvedVenue =
+    uniqueRooms.length === 1
+      ? `${cardLang === 'bn' ? 'আরবিএমবি স্মার্ট স্কুল' : 'RBMB Smart School'} (${uniqueRooms[0]})`
+      : cardLang === 'bn'
+      ? 'আরবিএমবি স্মার্ট স্কুল (মূল ক্যাম্পাস)'
+      : 'RBMB Smart School (Main Campus)';
+
+  const resolvedExamDate = formatExamDateRangeDisplay(examRows, cardLang);
+  const resolvedExamTime =
+    examRows[0]?.time?.trim() || '09:00 AM – 12:00 PM';
+
+  const subjectRows = useMemo(() => {
+    const classSubjects = subjects.filter((s) => s.classId === student.classId);
+    const findSubjectMeta = (subjName: string) => {
+      const needle = subjName.trim().toLowerCase();
+      const fromApp = classSubjects.find(
+        (s) =>
+          s.name.en.trim().toLowerCase() === needle ||
+          s.name.bn.trim().toLowerCase() === needle ||
+          s.name.en.trim().toLowerCase().includes(needle) ||
+          needle.includes(s.name.en.trim().toLowerCase())
+      );
+      if (fromApp) {
+        const full = fromApp.totalMarks || 100;
+        return {
+          name: cardLang === 'bn' ? fromApp.name.bn : fromApp.name.en,
+          code: fromApp.code || '101',
+          fullMarks: full,
+          passingMarks: Math.ceil(full * 0.33),
+        };
+      }
+      const fromCanonical = CANONICAL_SUBJECTS.find(
+        (c) =>
+          c.id.toLowerCase() === needle ||
+          c.en.toLowerCase() === needle ||
+          c.en.toLowerCase().includes(needle) ||
+          needle.includes(c.id.toLowerCase())
+      );
+      const full = fromCanonical?.totalMarks || 100;
+      return {
+        name: cardLang === 'bn' && fromCanonical ? fromCanonical.bn : subjName,
+        code: fromCanonical?.code || '101',
+        fullMarks: full,
+        passingMarks: Math.ceil(full * 0.33),
+      };
+    };
+
+    if (examRows.length > 0) {
+      return examRows.map((row) => ({
+        ...findSubjectMeta(row.subject),
+        date: row.date,
+      }));
+    }
+
+    const fallbackList = getNctbSubjectsForClass(student.classId, studentGroup).slice(0, 6);
+    return fallbackList.map((s) => {
+      const full = s.totalMarks || 100;
+      return {
+        name: cardLang === 'bn' ? s.bn : s.en,
+        code: s.code,
+        fullMarks: full,
+        passingMarks: Math.ceil(full * 0.33),
+        date: '',
+      };
+    });
+  }, [examRows, subjects, student.classId, studentGroup, cardLang]);
+
+  const qrPayload = [
+    'RBMB SMART SCHOOL - ADMIT CARD',
+    `Admit No: ${codes.admitCardNo}`,
+    `Student ID: ${codes.studentId}`,
+    `Reg No: ${resolvedRegNo}`,
+    `Name: ${student.studentName}`,
+    `Class: ${classLabel} | Sec: ${studentGroup || student.section || 'A'} | Roll: ${student.roll}`,
+    `Exam: ${termLabel}`,
+    `Date: ${resolvedExamDate} | Time: ${resolvedExamTime}`,
+    `Venue: ${resolvedVenue}`,
+    `Subjects: ${subjectRows.map((s) => `${s.name}(${s.code})`).join(', ')}`,
+    `EIIN: ${settings.eiin}`,
+  ].join('\n');
 
   const instructions =
     cardLang === 'bn'
       ? [
           'পরীক্ষার হলে অবশ্যই এই প্রবেশপত্রটি সঙ্গে নিয়ে আসতে হবে।',
-          'পরীক্ষার সকল নিয়ম-শৃঙ্খলা ও নির্দেশনা যথাযথভাবে মেনে চলতে হবে।',
-          'মোবাইল ফোন, স্মার্টওয়াচ বা কোনো ইলেকট্রনিক ডিভাইস বহন সম্পূর্ণ নিষিদ্ধ।',
-          'পরীক্ষা শুরুর অন্তত ৩০ মিনিট পূর্বে পরীক্ষা কেন্দ্রে উপস্থিত হতে হবে।',
-          'যেকোনো প্রয়োজনে তাৎক্ষণিক বিদ্যালয় কর্তৃপক্ষের সাথে যোগাযোগ করতে হবে।',
+          'পরীক্ষার সকল নিয়ম-শৃঙ্খলা যথাযথভাবে মেনে চলতে হবে।',
+          'কোনো প্রকার ইলেকট্রনিক ডিভাইস (মোবাইল, স্মার্টওয়াচ ইত্যাদি) নিয়ে আসা যাবে না।',
+          'পরীক্ষা শেষ না হওয়া পর্যন্ত প্রবেশপত্রটি যত্নসহকারে সংরক্ষণ করতে হবে।',
         ]
       : [
           'Bring this Admit Card to the Examination Hall.',
           'Follow all examination rules and regulations.',
-          'Mobile phone, smart watch and electronic device are not allowed.',
-          'Reach the venue at least 30 minutes before the exam.',
-          'In case of any problem, contact the school authority.',
+          'Do not bring any electronic device.',
+          'Keep this card safe till the end of examination.',
         ];
 
-  return (
-    <div className="print-card-avoid-break max-w-[740px] mx-auto bg-white text-slate-900 rounded-2xl border-2 border-[#064e2b] shadow-lg overflow-hidden relative font-sans">
-      {/* Top decorative corner waves */}
-      <svg
-        viewBox="0 0 740 42"
-        className="w-full h-5 sm:h-7 block"
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path d="M0 0 H155 Q70 10 0 40 Z" fill="#064e2b" />
-        <path d="M0 36 Q68 8 148 0" fill="none" stroke="#eab308" strokeWidth="2.5" />
-        <path d="M585 0 H740 V40 Q670 10 585 0 Z" fill="#064e2b" />
-        <path d="M592 0 Q672 8 740 36" fill="none" stroke="#eab308" strokeWidth="2.5" />
-      </svg>
+  const campusHeaderPhoto = settings.schoolPhoto || heroCampusImg;
 
-      {/* School Header */}
-      <div className="px-5 sm:px-8 pb-3 -mt-2 flex flex-col sm:flex-row items-center gap-3 sm:gap-5 text-center sm:text-left">
-        <RBMBCrestSvg className="w-16 h-16 sm:w-20 sm:h-20 shrink-0" />
-        <div className="flex-1 flex flex-col items-center">
-          <h2 className="text-lg sm:text-[22px] font-black text-[#064e2b] tracking-tight text-center leading-tight">
-            {schoolName}
-          </h2>
-          <p className="text-xs sm:text-sm font-semibold text-slate-700 mt-0.5 text-center">
-            {locationText} · EIIN: {settings.eiin}
-          </p>
-          <div className="mt-2 px-5 py-1 rounded-full bg-[#0d7c3d] text-white text-xs sm:text-sm font-extrabold tracking-wide shadow-sm">
-            {termLabel}
+  return (
+    <div className="print-card-avoid-break max-w-[760px] mx-auto bg-[#fbfdff] text-slate-900 rounded-xl border border-slate-300 shadow-lg overflow-hidden relative font-sans">
+      {/* Top Header with School Crest, Name & Angled Campus Photo */}
+      <div className="relative bg-gradient-to-br from-white via-[#f8fbff] to-[#dbeafe] overflow-hidden">
+        <div className="relative z-10 flex items-center justify-between gap-3 px-4 sm:px-7 pt-4 pb-6">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0 flex-1">
+            <AdmitCrestSvg className="w-16 h-16 sm:w-20 sm:h-20 shrink-0" />
+            <div className="hidden sm:block w-[1.5px] h-14 bg-[#0b2553]/75 shrink-0" />
+            <div className="min-w-0">
+              <h2 className="text-xl sm:text-[26px] font-black text-[#0b2553] tracking-tight leading-tight">
+                {cardLang === 'bn' ? 'আরবিএমবি স্মার্ট স্কুল' : 'RBMB Smart School'}
+              </h2>
+              <p className="text-xs sm:text-sm font-semibold text-slate-800 tracking-wide mt-0.5">
+                {cardLang === 'bn' ? 'শেখা • অনুশীলন • উৎকর্ষতা' : 'Learn  •  Practice  •  Excel'}
+              </p>
+              <p className="text-[10px] sm:text-[11px] font-bold text-slate-600 mt-0.5 truncate">
+                {schoolName} · EIIN: {settings.eiin}
+              </p>
+            </div>
+          </div>
+
+          {/* Right Motto + Angled Campus Photo */}
+          <div className="hidden sm:flex flex-col items-end shrink-0 relative w-48 -mr-2">
+            <p className="text-xs font-serif italic font-semibold text-[#0b2553] -rotate-3 mb-1 pr-2 text-right leading-tight">
+              {cardLang === 'bn' ? 'আগামীর জন্য সুশিক্ষা' : 'Education for a Better Tomorrow'}
+            </p>
+            <div className="w-48 h-16 rounded-tl-3xl overflow-hidden border-t-2 border-l-2 border-white shadow-sm">
+              <img
+                src={campusHeaderPhoto}
+                alt={schoolName}
+                className="w-full h-full object-cover"
+              />
+            </div>
           </div>
         </div>
+
+        {/* Sweeping Gold & Deep Navy Top Wave Divider */}
+        <svg
+          viewBox="0 0 800 36"
+          className="w-full h-5 sm:h-7 block -mt-4 relative z-20"
+          preserveAspectRatio="none"
+          aria-hidden="true"
+        >
+          <path d="M0 10 Q240 34 520 14 T800 4 V36 H0 Z" fill="#e5b337" />
+          <path d="M0 17 Q240 36 525 18 T800 9 V36 H0 Z" fill="#0b2553" />
+          <path d="M0 24 Q240 38 530 22 T800 16 V36 H0 Z" fill="#fbfdff" />
+        </svg>
       </div>
 
-      {/* Main Banner */}
-      <div className="bg-[#064e2b] text-white text-center py-2 px-4 font-black text-base sm:text-lg tracking-wide">
-        {cardLang === 'bn' ? 'পরীক্ষার প্রবেশপত্র (Examination Admit Card)' : 'Examination Admit Card'}
-      </div>
+      <div className="px-4 sm:px-7 pb-5 pt-1 space-y-4">
+        {/* Examination Admit Card Pill Title + Term Subtitle */}
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-3 sm:gap-5">
+            <div className="flex-1 h-[1.5px] bg-[#0b2553]/70" />
+            <div className="bg-[#0b2553] text-white px-6 sm:px-10 py-1.5 rounded-xl text-base sm:text-[22px] font-extrabold tracking-wide shadow-sm text-center">
+              {cardLang === 'bn' ? 'পরীক্ষার প্রবেশপত্র' : 'Examination Admit Card'}
+            </div>
+            <div className="flex-1 h-[1.5px] bg-[#0b2553]/70" />
+          </div>
+          <div className="flex items-center gap-3 sm:gap-6 px-4 sm:px-10">
+            <div className="flex-1 h-[1px] bg-slate-400" />
+            <span className="text-[11px] sm:text-xs font-extrabold tracking-[0.2em] text-[#0b2553] uppercase text-center">
+              {termLabel}
+            </span>
+            <div className="flex-1 h-[1px] bg-slate-400" />
+          </div>
+        </div>
 
-      <div className="p-5 sm:px-8 sm:py-5 space-y-4">
-        {/* Student Details + Photo + QR */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
-          <StudentPhotoFrame
-            photoUrl={student.photoUrl}
-            studentName={student.studentName}
-            className="w-28 sm:w-32 aspect-[3/4]"
-          />
+        {/* 3-Column Row: Photo + Student Information + Exam Details */}
+        <div className="flex flex-col md:flex-row items-center md:items-stretch gap-4 sm:gap-5 pt-1">
+          <div className="shrink-0 flex items-center">
+            <StudentPhotoFrame
+              photoUrl={student.photoUrl}
+              studentName={student.studentName}
+              className="w-28 sm:w-[126px] aspect-[3/4]"
+              borderClassName="border-2 border-[#0b2553]"
+            />
+          </div>
 
-          <div className="flex-1 w-full text-[13px] sm:text-sm">
-            <table className="w-full border-collapse">
+          {/* Student Information */}
+          <div className="flex-1 w-full min-w-0 md:border-r md:border-[#0b2553]/35 md:pr-4">
+            <div className="bg-[#0b2553] text-white rounded-t-xl rounded-b-sm px-3.5 py-1.5 flex items-center gap-2 font-bold text-xs sm:text-sm">
+              <span className="w-5 h-5 rounded-full bg-white text-[#0b2553] inline-flex items-center justify-center shrink-0">
+                <User className="w-3.5 h-3.5" />
+              </span>
+              <span>{cardLang === 'bn' ? 'শিক্ষার্থীর তথ্য' : 'Student Information'}</span>
+            </div>
+            <table className="w-full text-xs sm:text-[13px] mt-2 border-collapse">
               <tbody>
                 {[
-                  [cardLang === 'bn' ? 'শিক্ষার্থীর নাম' : 'Student Name', student.studentName, true],
+                  [cardLang === 'bn' ? 'নাম' : 'Name', student.studentName, true],
                   [cardLang === 'bn' ? 'শিক্ষার্থী আইডি' : 'Student ID', codes.studentId, true],
-                  [cardLang === 'bn' ? 'রেজিস্ট্রেশন নং' : 'Registration No', codes.registrationNo, false],
-                  [cardLang === 'bn' ? 'রোল নম্বর' : 'Roll Number', student.roll.trim() || '01', true],
                   [cardLang === 'bn' ? 'শ্রেণী' : 'Class', classLabel, false],
-                  [cardLang === 'bn' ? 'শাখা' : 'Section', student.section || 'A', false],
-                  [cardLang === 'bn' ? 'শিক্ষাবর্ষ' : 'Academic Session', student.session || '2026', false],
+                  [cardLang === 'bn' ? 'শাখা / বিভাগ' : 'Section', studentGroup || student.section || 'A', false],
+                  [cardLang === 'bn' ? 'রোল নং' : 'Roll No.', student.roll.trim() || '01', true],
+                  [cardLang === 'bn' ? 'রেজিস্ট্রেশন নং' : 'Registration No.', resolvedRegNo, false],
                 ].map(([label, val, bold], idx) => (
                   <tr key={idx}>
-                    <td className="py-[2px] pr-2 font-semibold text-slate-800 whitespace-nowrap w-[135px] sm:w-[150px]">
+                    <td className="py-[2.5px] pr-1.5 font-semibold text-slate-800 whitespace-nowrap w-[108px]">
                       {label}
                     </td>
-                    <td className="py-[2px] pr-2 font-bold text-slate-700 w-3">:</td>
+                    <td className="py-[2.5px] pr-1.5 font-bold text-slate-700 w-2.5">:</td>
                     <td
-                      className={`py-[2px] tabular-nums ${
-                        bold ? 'font-extrabold text-slate-900' : 'font-semibold text-slate-800'
+                      className={`py-[2.5px] tabular-nums ${
+                        bold ? 'font-extrabold text-slate-950' : 'font-semibold text-slate-900'
                       }`}
                     >
                       {val}
@@ -427,141 +693,187 @@ const AdmitCardDocument: React.FC<{
             </table>
           </div>
 
-          <div className="sm:border-l sm:border-emerald-700/30 sm:pl-5 flex flex-col items-center justify-center self-center">
-            <QrBadge
-              payload={qrPayload}
-              caption={cardLang === 'bn' ? 'কার্ড যাচাই করুন' : 'Verify This Card'}
-              sizeClass="w-24 h-24"
+          {/* Exam Details */}
+          <div className="w-full md:w-[245px] shrink-0">
+            <div className="bg-[#0b2553] text-white rounded-t-xl rounded-b-sm px-3.5 py-1.5 flex items-center gap-2 font-bold text-xs sm:text-sm">
+              <Calendar className="w-4 h-4 shrink-0" />
+              <span>{cardLang === 'bn' ? 'পরীক্ষার বিবরণ' : 'Exam Details'}</span>
+            </div>
+            <table className="w-full text-xs sm:text-[13px] mt-2 border-collapse">
+              <tbody>
+                {[
+                  [cardLang === 'bn' ? 'পরীক্ষার নাম' : 'Exam Name', termLabel],
+                  [cardLang === 'bn' ? 'পরীক্ষার তারিখ' : 'Exam Date', resolvedExamDate],
+                  [cardLang === 'bn' ? 'সময়' : 'Time', resolvedExamTime],
+                  [cardLang === 'bn' ? 'কেন্দ্র' : 'Venue', resolvedVenue],
+                ].map(([label, val], idx) => (
+                  <tr key={idx} className="align-top">
+                    <td className="py-[2.5px] pr-1.5 font-semibold text-slate-800 whitespace-nowrap w-[82px]">
+                      {label}
+                    </td>
+                    <td className="py-[2.5px] pr-1.5 font-bold text-slate-700 w-2.5">:</td>
+                    <td className="py-[2.5px] font-semibold text-slate-900 leading-snug tabular-nums">
+                      {val}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Middle Split: Subject Information Table + Scan to Verify QR */}
+        <div className="flex flex-col sm:flex-row items-stretch gap-4 sm:gap-5 pt-1">
+          <div className="flex-1 min-w-0">
+            <div className="rounded-xl overflow-hidden border border-[#0b2553]/75 bg-white">
+              <div className="bg-[#0b2553] text-white px-3.5 py-1.5 flex items-center gap-2 font-bold text-xs sm:text-sm">
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>{cardLang === 'bn' ? 'বিষয়সমূহের তথ্য' : 'Subject Information'}</span>
+              </div>
+              {!matchedExactTerm && examRows.length > 0 && (
+                <div className="bg-amber-50 border-b border-amber-200 px-3 py-1 text-[10px] font-semibold text-amber-800 text-center">
+                  {cardLang === 'bn'
+                    ? 'নির্বাচিত টার্মের আলাদা রুটিন এখনো প্রকাশিত হয়নি — শ্রেণীর সর্বশেষ রুটিন প্রদর্শিত হচ্ছে।'
+                    : 'Showing latest published subjects for this class.'}
+                </div>
+              )}
+              <table className="w-full text-xs sm:text-[13px] border-collapse tabular-nums">
+                <thead>
+                  <tr className="bg-[#eaf1fb] text-[#0b2553] font-extrabold border-b border-[#0b2553]/40">
+                    <th className="py-1.5 px-3 text-left border-r border-[#0b2553]/30">
+                      {cardLang === 'bn' ? 'বিষয়' : 'Subject'}
+                    </th>
+                    <th className="py-1.5 px-2.5 text-center border-r border-[#0b2553]/30 whitespace-nowrap">
+                      {cardLang === 'bn' ? 'বিষয় কোড' : 'Subject Code'}
+                    </th>
+                    <th className="py-1.5 px-2.5 text-center border-r border-[#0b2553]/30 whitespace-nowrap">
+                      {cardLang === 'bn' ? 'পূর্ণমান' : 'Full Marks'}
+                    </th>
+                    <th className="py-1.5 px-2.5 text-center whitespace-nowrap">
+                      {cardLang === 'bn' ? 'পাস নম্বর' : 'Passing Marks'}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#0b2553]/25">
+                  {subjectRows.map((row, idx) => (
+                    <tr key={`${row.code}-${idx}`} className="bg-white">
+                      <td className="py-1.5 px-3 font-semibold text-slate-900 border-r border-[#0b2553]/25">
+                        {row.name}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-center font-semibold text-slate-800 border-r border-[#0b2553]/25">
+                        {row.code}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-center font-semibold text-slate-800 border-r border-[#0b2553]/25">
+                        {row.fullMarks}
+                      </td>
+                      <td className="py-1.5 px-2.5 text-center font-semibold text-slate-800">
+                        {row.passingMarks}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Scan to Verify QR Panel */}
+          <div className="w-full sm:w-44 shrink-0 sm:border-l sm:border-[#0b2553]/35 sm:pl-4 flex flex-col items-center justify-start">
+            <div className="w-full rounded-xl overflow-hidden border border-[#0b2553]/70 bg-white shadow-xs">
+              <div className="bg-[#0b2553] text-white py-1.5 px-2.5 flex items-center justify-center gap-1.5 font-bold text-xs">
+                <QrCode className="w-3.5 h-3.5 shrink-0" />
+                <span>{cardLang === 'bn' ? 'যাচাই করুন' : 'Scan to Verify'}</span>
+              </div>
+              <div className="p-2 flex justify-center bg-white">
+                <QrBadge
+                  payload={qrPayload}
+                  sizeClass="w-28 h-28"
+                  frameless
+                />
+              </div>
+              <div className="bg-[#0b2553] text-white py-1 px-2 text-center text-[10px] font-bold tracking-wide tabular-nums">
+                ID: {codes.studentId}
+              </div>
+            </div>
+            <p className="text-[10px] italic font-medium text-slate-600 text-center mt-1.5 leading-tight">
+              {cardLang === 'bn' ? 'কার্ডের সত্যতা যাচাই করুন' : 'Verify this card for authenticity'}
+            </p>
+          </div>
+        </div>
+
+        {/* Bottom Split: Important Instructions + Official Circular School Stamp */}
+        <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-5 pt-1">
+          <div className="flex-1 w-full bg-[#edf3fb] border border-[#d6e4f7] rounded-2xl p-3.5 sm:p-4">
+            <div className="flex items-center gap-2 mb-2.5">
+              <AlertCircle className="w-5 h-5 text-[#0b2553] fill-[#0b2553] stroke-white shrink-0" />
+              <span className="font-extrabold text-sm text-[#0b2553]">
+                {cardLang === 'bn' ? 'গুরুত্বপূর্ণ নির্দেশনাবলি' : 'Important Instructions'}
+              </span>
+            </div>
+            <ol className="space-y-1.5 text-xs sm:text-[13px] font-medium text-slate-900">
+              {instructions.map((rule, idx) => (
+                <li key={idx} className="flex items-start gap-2.5">
+                  <span className="w-4.5 h-4.5 rounded-full bg-[#0b2553] text-white text-[10px] font-extrabold inline-flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                    {idx + 1}
+                  </span>
+                  <span className="leading-snug">{rule}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+
+          <div className="w-44 shrink-0 flex items-center justify-center">
+            <AdmitSealStampSvg
+              className="w-28 h-28 sm:w-32 sm:h-32"
+              locationShort={cardLang === 'bn' ? 'চৌদ্দগ্রাম, কুমিল্লা' : 'Cumilla, Bangladesh'}
             />
           </div>
         </div>
 
-        {/* Examination Schedule */}
-        <div className="rounded-xl overflow-hidden border border-[#15803d]">
-          <div className="bg-[#064e2b] text-white text-center py-1.5 font-extrabold text-xs sm:text-sm tracking-wide">
-            {cardLang === 'bn' ? 'পরীক্ষার সময়সূচি (Examination Schedule)' : 'Examination Schedule'}
-          </div>
-          {!matchedExactTerm && examRows.length > 0 && (
-            <div className="bg-amber-50 border-b border-amber-200 px-3 py-1 text-[11px] font-semibold text-amber-800 text-center">
-              {cardLang === 'bn'
-                ? 'নির্বাচিত টার্মের আলাদা রুটিন এখনো প্রকাশিত হয়নি — শ্রেণীর সর্বশেষ রুটিন প্রদর্শিত হচ্ছে।'
-                : 'Displaying latest published exam dates for this class.'}
-            </div>
-          )}
-          <table className="w-full text-xs sm:text-[13px] border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-emerald-700/40 text-slate-900 font-extrabold">
-                <th className="py-2 px-3 text-left border-r border-emerald-700/30">
-                  {cardLang === 'bn' ? 'বিষয়' : 'Subject'}
-                </th>
-                <th className="py-2 px-3 text-center border-r border-emerald-700/30">
-                  {cardLang === 'bn' ? 'তারিখ' : 'Date'}
-                </th>
-                <th className="py-2 px-3 text-center border-r border-emerald-700/30">
-                  {cardLang === 'bn' ? 'সময়' : 'Time'}
-                </th>
-                <th className="py-2 px-3 text-center">
-                  {cardLang === 'bn' ? 'কেন্দ্র / কক্ষ' : 'Venue'}
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-emerald-700/25">
-              {examRows.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="py-6 text-center text-slate-500 font-semibold">
-                    {cardLang === 'bn'
-                      ? 'এই শ্রেণীর জন্য পরীক্ষার রুটিন এখনো যুক্ত করা হয়নি।'
-                      : 'No examination dates scheduled yet for this class.'}
-                  </td>
-                </tr>
-              ) : (
-                examRows.map((row, index) => (
-                  <tr key={row.id} className="bg-white">
-                    <td className="py-1.5 px-3 font-semibold text-slate-900 border-r border-emerald-700/25">
-                      {row.subject}
-                    </td>
-                    <td className="py-1.5 px-3 text-center font-semibold text-slate-800 tabular-nums border-r border-emerald-700/25 whitespace-nowrap">
-                      {formatDisplayDate(row.date)}
-                    </td>
-                    <td className="py-1.5 px-3 text-center font-medium text-slate-800 tabular-nums border-r border-emerald-700/25 whitespace-nowrap">
-                      {row.time}
-                    </td>
-                    {uniformVenue ? (
-                      index === 0 ? (
-                        <td
-                          rowSpan={examRows.length}
-                          className="py-2 px-3 text-center font-extrabold text-slate-900 align-middle bg-emerald-50/40"
-                        >
-                          <div>RBMB Examination</div>
-                          <div>Centre</div>
-                          {uniformVenue !== 'RBMB Examination Centre' && (
-                            <div className="text-[11px] font-semibold text-emerald-800 mt-1">
-                              ({uniformVenue})
-                            </div>
-                          )}
-                        </td>
-                      ) : null
-                    ) : (
-                      <td className="py-1.5 px-3 text-center font-bold text-slate-800">
-                        {row.room || 'RBMB Centre'}
-                      </td>
-                    )}
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Important Instructions */}
-        <div className="bg-[#e8f5ee] border border-[#86efac] rounded-xl px-4 py-3 text-xs text-slate-900">
-          <p className="font-extrabold text-[#064e2b] mb-1.5">
-            {cardLang === 'bn' ? 'গুরুত্বপূর্ণ নির্দেশনাবলি:' : 'Important Instructions:'}
-          </p>
-          <ol className="space-y-0.5 pl-4 list-decimal font-medium leading-snug">
-            {instructions.map((rule, idx) => (
-              <li key={idx}>{rule}</li>
-            ))}
-          </ol>
-        </div>
-
-        {/* Footer Signatures & Admit Card No Box */}
+        {/* Footer Signatures & Motivational Calligraphic Motto */}
         <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex flex-col items-center text-center min-w-[165px]">
             <OfficialSignatureSvg variant="controller" className="w-24 h-8" />
             <div className="w-40 border-t border-slate-700 pt-1 text-xs font-extrabold text-slate-900">
+              {cardLang === 'bn' ? 'শিক্ষার্থীর স্বাক্ষর' : "Student's Signature"}
+            </div>
+          </div>
+
+          <div className="text-center px-2">
+            <p className="font-serif italic font-bold text-base sm:text-lg text-[#0b2553] leading-tight -rotate-2">
+              {cardLang === 'bn' ? 'স্বপ্ন দেখো বড়... অর্জন করো আরও...' : 'Dream Big...'}
+            </p>
+            {cardLang !== 'bn' && (
+              <p className="font-serif italic font-bold text-base sm:text-lg text-[#0b2553] leading-tight -rotate-2">
+                Achieve More...
+              </p>
+            )}
+            <svg viewBox="0 0 180 12" className="w-36 h-2.5 mx-auto mt-0.5" aria-hidden="true">
+              <path d="M8 9 Q90 1 172 6" fill="none" stroke="#e5b337" strokeWidth="2.8" strokeLinecap="round" />
+            </svg>
+          </div>
+
+          <div className="flex flex-col items-center text-center min-w-[180px]">
+            <OfficialSignatureSvg variant="head" className="w-24 h-8" />
+            <div className="w-44 border-t border-slate-700 pt-1 text-xs font-extrabold text-slate-900 leading-tight">
               {cardLang === 'bn' ? 'পরীক্ষা নিয়ন্ত্রক' : 'Controller of Examinations'}
             </div>
-            <span className="text-[10px] font-bold text-slate-600 tracking-wider">RBMB</span>
-          </div>
-
-          <div className="px-6 py-2 rounded-xl bg-[#e8f5ee] border border-[#86efac] text-center">
-            <p className="text-[11px] font-bold text-slate-700">
-              {cardLang === 'bn' ? 'প্রবেশপত্র নম্বর:' : 'Admit Card No:'}
-            </p>
-            <p className="text-sm font-black text-[#064e2b] tabular-nums tracking-wide">
-              {codes.admitCardNo}
-            </p>
-          </div>
-
-          <div className="flex flex-col items-center text-center min-w-[165px]">
-            <OfficialSignatureSvg variant="head" className="w-24 h-8" />
-            <div className="w-40 border-t border-slate-700 pt-1 text-xs font-extrabold text-slate-900">
-              {headTeacherTitle}
-            </div>
-            <span className="text-[10px] font-bold text-slate-600 tracking-wider">RBMB</span>
+            <span className="text-[11px] font-bold text-slate-700">
+              {cardLang === 'bn' ? 'আরবিএমবি স্মার্ট স্কুল' : 'RBMB Smart School'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* Bottom Ribbon */}
-      <div className="bg-[#064e2b] text-white text-center py-2 px-4 text-xs font-bold tracking-wide relative">
-        <span>
-          {cardLang === 'bn'
-            ? 'শিক্ষা  •  শৃঙ্খলা  •  সাফল্য'
-            : 'Education  •  Discipline  •  Success'}
-        </span>
-      </div>
+      {/* Bottom Gold & Navy Sweeping Footer Wave */}
+      <svg
+        viewBox="0 0 800 30"
+        className="w-full h-4 sm:h-6 block"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+      >
+        <path d="M0 16 Q260 28 540 12 T800 2 V30 H0 Z" fill="#e5b337" />
+        <path d="M0 22 Q270 30 550 16 T800 8 V30 H0 Z" fill="#0b2553" />
+      </svg>
     </div>
   );
 };
@@ -1017,7 +1329,7 @@ export const StudentIdAdmitCard: React.FC<StudentIdAdmitCardProps> = ({
   rosterStudents,
   onSaveStudentDetails,
 }) => {
-  const { lang, t, settings, examRoutines } = useApp();
+  const { lang, t, settings, examRoutines, subjects, students } = useApp();
   const photoInputRef = useRef<HTMLInputElement>(null);
   const effectiveAllowedModes: CardMode[] =
     allowedModes && allowedModes.length > 0 ? allowedModes : ['admit', 'reg', 'id'];
@@ -1469,16 +1781,26 @@ export const StudentIdAdmitCard: React.FC<StudentIdAdmitCardProps> = ({
                   key={`${studentItem.classId}-${studentItem.roll}-${index}`}
                   className={!isLast ? 'print-page-break' : undefined}
                 >
-                  {mode === 'admit' && (
-                    <AdmitCardDocument
-                      student={studentItem}
-                      termLabel={termLabel}
-                      examRows={schedule.rows}
-                      matchedExactTerm={schedule.matchedExactTerm}
-                      cardLang={cardLang}
-                      settings={settings}
-                    />
-                  )}
+                  {mode === 'admit' && (() => {
+                    const matched = (rosterStudents || students).find(
+                      (s) =>
+                        s.classId === studentItem.classId &&
+                        s.roll.trim() === studentItem.roll.trim()
+                    );
+                    return (
+                      <AdmitCardDocument
+                        student={studentItem}
+                        termLabel={termLabel}
+                        examRows={schedule.rows}
+                        matchedExactTerm={schedule.matchedExactTerm}
+                        cardLang={cardLang}
+                        settings={settings}
+                        subjects={subjects}
+                        studentGroup={matched?.group}
+                        registrationNoOverride={matched?.registrationNo}
+                      />
+                    );
+                  })()}
                   {mode === 'reg' && (
                     <RegistrationCardDocument
                       student={studentItem}

@@ -229,7 +229,7 @@ export const AccountantPortal: React.FC = () => {
     e.preventDefault();
     const st = students.find((s) => s.id === singleFeeForm.studentId);
     if (!st || singleFeeForm.amount <= 0) return;
-    addFeeRecord({
+    const added = addFeeRecord({
       id: `fee-${Date.now()}`,
       studentId: st.id,
       studentName: st.name,
@@ -245,7 +245,15 @@ export const AccountantPortal: React.FC = () => {
       recordedBy: user?.name || 'Accountant',
       allowedUids: st.allowedUids || [],
     });
-    notify(lang === 'bn' ? 'নতুন ফি ইনভয়েস তৈরি হয়েছে।' : 'Fee invoice generated.');
+    if (added) {
+      notify(lang === 'bn' ? 'নতুন ফি ইনভয়েস তৈরি হয়েছে।' : 'Fee invoice generated.');
+    } else {
+      notify(
+        lang === 'bn'
+          ? 'এই শিক্ষার্থীর এই মাসের ফি ইতিমধ্যেই যুক্ত আছে (ডুপ্লিকেট রোধ করা হয়েছে)।'
+          : 'Fee for this student & billing month already exists.'
+      );
+    }
   };
 
   const handleRecordPayment = async (f: FeeRecord) => {
@@ -801,9 +809,13 @@ export const AccountantPortal: React.FC = () => {
                       onClick={async () => {
                         const count = await applyFeeStructureToClass(fs.id, applyBillingMonth, applyDueDate);
                         notify(
-                          lang === 'bn'
-                            ? `${count} জন শিক্ষার্থীর জন্য ইনভয়েস জেনারেট হয়েছে!`
-                            : `Generated ${count} invoices!`
+                          count > 0
+                            ? lang === 'bn'
+                              ? `${count} জন শিক্ষার্থীর জন্য ইনভয়েস জেনারেট হয়েছে!`
+                              : `Generated ${count} invoices!`
+                            : lang === 'bn'
+                            ? 'এই মাসের ফি ইতিমধ্যেই সকল শিক্ষার্থীর জন্য যুক্ত আছে!'
+                            : 'Invoices for this month already exist for all students.'
                         );
                       }}
                       className="px-3 py-1.5 rounded-lg bg-[#0066FF] text-white text-[11px] font-bold disabled:opacity-40"
